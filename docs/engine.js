@@ -1,0 +1,84 @@
+/* Pure helpers for an original physical-table session assistant. No game artwork. */
+(function(root){
+'use strict';
+const regions=['America / Pacific','Europe','Africa / Middle East','Asia'];
+const R=regions;
+const domains=['Architecture','Culture','Agriculture','Warfare','Navigation','Theology'];
+const rivals=[
+ ['Roman','Architecture','Warfare',1,[2,0,3,1]],
+ ['Celtic','Agriculture','Theology',1,[3,0,2,1]],
+ ['Greek','Navigation','Culture',1,[0,3,2,1]],
+ ['Mesopotamian','Warfare','Culture',2,[0,1,3,2]],
+ ['Phoenician','Theology','Agriculture',2,[1,3,0,2]],
+ ['Egyptian','Navigation','Architecture',2,[1,0,3,2]],
+ ['Japanese','Warfare','Theology',3,[2,1,0,3]],
+ ['Indian','Agriculture','Navigation',3,[1,0,2,3]],
+ ['Chinese','Culture','Warfare',3,[0,2,1,3]],
+ ['Polynesian','Theology','Navigation',0,[1,3,2,0]],
+ ['Mayan','Architecture','Agriculture',0,[3,2,1,0]],
+ ['Incan','Culture','Warfare',0,[3,2,1,0]]
+].map(([name,d1,d2,region,discard])=>({name,d1,d2,region,discard}));
+const actions=[[0,1],[0,0],[0,0],[1,1],[1,0],[1,0],[1,0],[2,1],[2,1],[2,1],[2,1],[2,1],[2,0],[3,1],[3,0],[3,0],[4,0]].map(([exhibit,discard],id)=>({id,exhibit,discard}));
+function shuffle(arr,random=Math.random){const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a}
+function makeDeck(difficulty){return actions.filter(c=>difficulty==='easy'?c.exhibit!==4:difficulty==='hard'?c.exhibit!==2:true).map(c=>c.id)}
+function newGame(options,random=Math.random){
+ const rival=options.rival==='random'?Math.floor(random()*rivals.length):Number(options.rival);
+ const included=makeDeck(options.difficulty);
+ const arch=regions.map(()=>({ai:{entry:false,mid:null,final:null,order:0},you:{entry:false,mid:null,final:null,order:0}}));
+ if(options.arch){arch[rivals[rival].region].ai.entry=true;arch[Number(options.home)||0].you.entry=true;}
+ return {schema:1,mode:options.mode,difficulty:options.difficulty,archEnabled:!!options.arch,marketEnabled:!!options.market,rival,included,deck:shuffle(included,random),discard:[],current:null,round:1,active:'you',phase:'explore',aiScore:0,youScore:0,aiPrestige:0,youPrestige:0,aiHand:4,exhibited:0,marketBought:false,deployDone:false,arch,headline:'none',marketClosed:false,marketModifier:0,history:[],logs:[],aiMarketExhibited:0,aiMarketDiscarded:[],aiMarketFavours:0,finished:false,finalRound:null};
+}
+function draw(s,random=Math.random){
+ if(s.current!==null)throw Error('Current instruction has not been resolved.');
+ if(!s.deck.length){s.deck=shuffle(s.discard,random);s.discard=[];}
+ if(!s.deck.length)throw Error('No instructions available.');
+ s.current=s.deck.pop();s.exhibited=0;s.marketBought=false;s.deployDone=false;return actions[s.current]
+}
+function discardCurrent(s){if(s.current!==null){s.discard.push(s.current);s.current=null}}
+function access(s,region){if(!s.archEnabled)return {legal:true,cost:0};let a=s.arch[region];if(a.ai.entry)return {legal:true,cost:0};if(a.you.entry&&s.aiPrestige>0)return {legal:true,cost:1};return {legal:false,cost:0}}
+function priority(r,c){return c.civ===r.name||(r.name==='Incan'&&c.civ==='Inca')?0:c.domain===r.d1?1:c.domain===r.d2?2:Number(c.region)===r.region?3:4}
+function rankCandidates(s,candidates,phase='exploration'){
+ return candidates.map((c,i)=>({...c,i,access:phase==='exploration'?access(s,Number(c.region)):{legal:true,cost:0},rank:priority(rivals[s.rival],c)})).filter(c=>c.access.legal&&!c.blocked).sort((a,b)=>a.rank-b.rank||Number(b.value)-Number(a.value)||Number(b.support||0)-Number(a.support||0)||a.access.cost-b.access.cost||a.i-b.i);
+}
+function tokensUsed(s,who){return s.arch.reduce((n,x)=>n+Number(x[who].entry)+Number(!!x[who].mid)+Number(!!x[who].final)+Number(!!x[who].final),0)}
+function legalDeploy(s,region,slot,who='ai'){
+ if(!s.archEnabled)return false;
+ const a=s.arch[region][who],b=s.arch[region][who==='ai'?'you':'ai'];
+ if(who==='ai'&&s.headline==='no-deploy')return false;
+ if(slot==='entry')return !a.entry&&tokensUsed(s,who)<10;
+ if(['favour','prestige','access'].includes(slot))return a.entry&&!a.mid&&b.mid!==slot&&tokensUsed(s,who)<10;
+ if(['vp','cash'].includes(slot))return a.entry&&a.mid&&!a.final&&b.final!==slot&&tokensUsed(s,who)<=8;
+ return false
+}
+function deployPrice(s,slot){return (slot==='entry'?2:['favour','prestige','access'].includes(slot)?4:6)+(s.headline==='extra-cost'?1:0)}
+function proposeDeploy(s){
+ if(!s.archEnabled||s.deployDone||s.headline==='no-deploy')return null;
+ const home=rivals[s.rival].region;const order=[home,...regions.map((_,i)=>i).filter(i=>i!==home)];
+ const potential=[];
+ for(const i of order){let a=s.arch[i].ai,b=s.arch[i].you;
+  for(const slot of ['entry','prestige','access','vp','cash']){
+   if(!legalDeploy(s,i,slot)||deployPrice(s,slot)>s.aiPrestige)continue;
+   const rank=slot==='entry'?(i===home?100:(!b.entry?83:65)):slot==='prestige'?(i===home?90:58):slot==='access'?(i===home?62:38):slot==='vp'?(b.final?78:95):slot==='cash'?(b.final?76:92):0;
+   potential.push({region:i,slot,cost:deployPrice(s,slot),rank});
+  }
+ }
+ return potential.sort((a,b)=>b.rank-a.rank||order.indexOf(a.region)-order.indexOf(b.region))[0]||null
+}
+function placeAgent(s,region,slot,who='ai'){
+ if(!legalDeploy(s,region,slot,who))throw Error('That deployment is not legal.');
+ let a=s.arch[region][who],b=s.arch[region][who==='ai'?'you':'ai'];
+ if(who==='ai'){
+  const cost=deployPrice(s,slot);if(s.aiPrestige<cost)throw Error('Not enough Prestige.');s.aiPrestige-=cost;s.deployDone=true;
+ }
+ if(slot==='entry')a.entry=true;
+ else if(['favour','prestige','access'].includes(slot))a.mid=slot;
+ else {a.final=slot;a.order=b.final?2:1;if(who==='ai'&&slot==='cash')s.aiPrestige+=3;}
+ if(who==='ai'&&s.headline==='rebate')s.aiPrestige++;
+}
+function archBonus(s,who){return s.arch.reduce((n,x)=>n+(x[who].final?(x[who].order===1?15:7)+(x[who].final==='vp'?4:0):0),0)}
+function marketCost(value,position,modifier=0){return Math.max(0,Number(value)-Math.floor(Number(position)/2)+Number(modifier))}
+function marketPenalty(favours,exhibited,discarded){return favours+exhibited+discarded.length<4?0:favours+exhibited+discarded.reduce((a,b)=>a+Number(b),0)}
+function validateDeck(s){let ids=[...s.deck,...s.discard,...(s.current===null?[]:[s.current])];return ids.length===s.included.length&&new Set(ids).size===ids.length&&s.included.every(x=>ids.includes(x))}
+const engine={regions,domains,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,proposeDeploy,placeAgent,archBonus,marketCost,marketPenalty,validateDeck};
+if(typeof module!=='undefined')module.exports=engine;else root.Engine=engine;
+})(typeof globalThis!=='undefined'?globalThis:this);

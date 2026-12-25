@@ -1,0 +1,16 @@
+const E=require('../docs/engine.js');const assert=require('node:assert/strict');
+assert.equal(E.rivals.length,12);assert.equal(E.actions.length,17);
+assert.deepEqual([0,1,2,3,4].map(v=>E.actions.filter(c=>c.exhibit===v).length),[3,4,6,3,1]);
+assert.deepEqual([0,1,2,3,4].map(v=>E.actions.filter(c=>c.exhibit===v&&c.discard).length),[1,1,5,1,0]);
+for(const mode of ['normal','advanced'])for(const arch of [false,true])for(const market of [false,true]){
+const s=E.newGame({mode,arch,market,rival:0,difficulty:'standard',home:2});assert(E.validateDeck(s));let drawn=new Set();
+for(let i=0;i<17;i++){let a=E.draw(s);assert(!drawn.has(a.id));drawn.add(a.id);assert(E.validateDeck(s));E.discardCurrent(s);assert(E.validateDeck(s))}
+assert.equal(s.deck.length,0);E.draw(s);assert.equal(s.deck.length,16);assert(E.validateDeck(s));E.discardCurrent(s);assert(E.validateDeck(s));
+}
+let s=E.newGame({mode:'advanced',arch:true,market:true,rival:0,difficulty:'standard',home:2});assert.equal(E.access(s,0).legal,false);assert(E.access(s,1).legal);assert(!E.access(s,2).legal);s.aiPrestige=12;assert.equal(E.access(s,2).cost,1);
+let r=E.rankCandidates(s,[{civ:'Roman',domain:'Culture',region:1,value:2},{civ:'Greek',domain:'Architecture',region:1,value:5},{civ:'Egyptian',domain:'Warfare',region:2,value:5}]);assert.equal(r[0].civ,'Roman');
+E.placeAgent(s,1,'prestige');assert.equal(s.aiPrestige,8);assert(!E.legalDeploy(s,1,'access'));s.deployDone=false;E.placeAgent(s,1,'vp');assert.equal(s.aiPrestige,2);assert.equal(E.archBonus(s,'ai'),19);
+E.placeAgent(s,1,'entry','you');assert(!E.legalDeploy(s,1,'prestige','you'));E.placeAgent(s,1,'access','you');E.placeAgent(s,1,'cash','you');assert.equal(E.archBonus(s,'you'),7);assert.equal(E.tokensUsed(s,'ai'),4);
+assert.deepEqual([0,1,2,3,4,5].map(i=>E.marketCost(5,i)),[5,5,4,4,3,3]);assert.equal(E.marketPenalty(1,1,[5]),0);assert.equal(E.marketPenalty(1,2,[5]),8);
+assert.equal(E.makeDeck('easy').length,16);assert.equal(E.makeDeck('hard').length,11);
+console.log('Passed: 12 profiles, exact 17-action distribution, all 8 configurations, 17 draws + recycle, access, rival priority, occupied spaces, network scoring, market cost and penalties.');
