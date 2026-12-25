@@ -76,9 +76,16 @@ function placeAgent(s,region,slot,who='ai'){
  if(who==='ai'&&s.headline==='rebate')s.aiPrestige++;
 }
 function archBonus(s,who){return s.arch.reduce((n,x)=>n+(x[who].final?(x[who].order===1?15:7)+(x[who].final==='vp'?4:0):0),0)}
+// House rule: a relevant market object either pursues a fixed Rival focus or
+// completes/extends a scoring collection using two or more exhibited members.
+function marketEligibility(r,civ,domain,members){
+ if((civ==='None')===(domain==='None'))return null;
+ if(civ===r.name||[r.d1,r.d2].includes(domain))return 'priority';
+ return Number.isInteger(members)&&members>=2?'collection':null;
+}
 function marketCost(value,position,modifier=0){return Math.max(0,Number(value)-Math.floor(Number(position)/2)+Number(modifier))}
 function marketPenalty(favours,exhibited,discarded){return favours+exhibited+discarded.length<4?0:favours+exhibited+discarded.reduce((a,b)=>a+Number(b),0)}
 function validateDeck(s){let ids=[...s.deck,...s.discard,...(s.current===null?[]:[s.current])];return ids.length===s.included.length&&new Set(ids).size===ids.length&&s.included.every(x=>ids.includes(x))}
-const engine={regions,domains,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,proposeDeploy,placeAgent,archBonus,marketCost,marketPenalty,validateDeck};
+const engine={regions,domains,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,proposeDeploy,placeAgent,archBonus,marketEligibility,marketCost,marketPenalty,validateDeck};
 if(typeof module!=='undefined')module.exports=engine;else root.Engine=engine;
 })(typeof globalThis!=='undefined'?globalThis:this);

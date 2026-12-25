@@ -14,3 +14,16 @@ E.placeAgent(s,1,'entry','you');assert(!E.legalDeploy(s,1,'prestige','you'));E.p
 assert.deepEqual([0,1,2,3,4,5].map(i=>E.marketCost(5,i)),[5,5,4,4,3,3]);assert.equal(E.marketPenalty(1,1,[5]),0);assert.equal(E.marketPenalty(1,2,[5]),8);
 assert.equal(E.makeDeck('easy').length,16);assert.equal(E.makeDeck('hard').length,11);
 console.log('Passed: 12 profiles, exact 17-action distribution, all 8 configurations, 17 draws + recycle, access, rival priority, occupied spaces, network scoring, market cost and penalties.');
+
+// An off-priority Market object must complete or extend a scoring collection.
+const phoenician=E.rivals.find(r=>r.name==='Phoenician');
+assert.equal(E.marketEligibility(phoenician,'Mayan','None',0),null);
+assert.equal(E.marketEligibility(phoenician,'Mayan','None',1),null);
+assert.equal(E.marketEligibility(phoenician,'Mayan','None',2),'collection');
+assert.equal(E.marketEligibility(phoenician,'Mayan','None',3),'collection');
+assert.equal(E.marketEligibility(phoenician,'Phoenician','None',0),'priority');
+assert.equal(E.marketEligibility(phoenician,'None','Theology',0),'priority');
+assert.equal(E.marketEligibility(phoenician,'None','Warfare',2),'collection');
+assert.equal(E.marketEligibility(phoenician,'None','None',2),null);
+assert.equal(E.marketEligibility(phoenician,'Mayan','Theology',2),null);
+console.log('Passed Black Market collection eligibility checks.');

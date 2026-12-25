@@ -28,7 +28,7 @@ for(const mode of ['normal','advanced'])for(const arch of [false,true])for(const
 console.log('Passed delayed draw and full turn flow for all eight configurations.');
 
 // Purchase selection is resolved only after the Action card is revealed.
-function selectMarket(value=3){set('marketVal',value);set('marketPosition',0);set('marketCiv','Roman');set('marketDomain','None');click('buy-market')}
+function selectMarket(value=3){set('marketVal',value);set('marketPosition',0);set('marketCiv','Roman');set('marketDomain','None');set('marketMembers',0);click('buy-market')}
 for(const count of [0,1,2]){
  startRival('advanced',true,true);const id=rig(count),n=state().deck.length;
  state().aiPrestige=12;click('next');assert.equal(state().phase,'deploy');assert.equal(state().current,null);
@@ -59,3 +59,15 @@ assert.match(ids.app.innerHTML,/Exhibition 2 of 2 recorded/);assert.match(ids.ap
 click('undo');assert.equal(state().exhibited,1);assert.match(ids.app.innerHTML,/Exhibition 1 of 2 recorded/);assert.doesNotMatch(ids.app.innerHTML,/Exhibition 2 of 2 recorded/);
 click('undo');assert.equal(state().exhibited,0);assert.doesNotMatch(ids.app.innerHTML,/Exhibition 1 of 2 recorded/);
 console.log('Passed legacy save compatibility, exhibition confirmation, persistence, keyboard entry and undo.');
+
+// An unrelated Mayan object may be bought if it completes a collection.
+for(const count of [0,2]){
+ startRival('advanced',false,true);rig(count);state().aiPrestige=5;click('next');assert.equal(state().phase,'market');
+ set('marketVal',2);set('marketPosition',0);set('marketCiv','Mayan');set('marketDomain','None');set('marketMembers',1);
+ const before=JSON.stringify(state());assert.throws(()=>click('buy-market'),/at least 2 matching objects/);assert.equal(JSON.stringify(state()),before);
+ set('marketMembers',2);click('buy-market');assert.equal(state().phase,'exhibit');assert.equal(state().marketReceipt.reason,'collection');assert.equal(state().marketReceipt.purchased,!!count);
+ assert.equal(state().aiScore,count?2:0);assert.equal(state().aiPrestige,count?3:5);assert.equal(state().exhibited,count?1:0);
+ assert.match(ids.app.innerHTML,count?/Completes or extends a scoring collection/:/Black Market purchase canceled/);
+ click('undo');assert.equal(state().phase,'market');assert.equal(state().aiPrestige,5);assert.equal(state().current,null);
+}
+console.log('Passed off-priority Market purchase, rejection, zero-slot cancellation and undo.');

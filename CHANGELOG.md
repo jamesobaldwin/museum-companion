@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.3 — 2026-12-25
+
+- Black Market house rule: allow an off-priority object that completes or enlarges a scoring collection (two or more qualifying objects already exhibited).
+- Explicit matching-object count and eligibility feedback; preserve market costs, the one-purchase cap and zero-slot cancellation.
+
 ## v0.1.2 — 2026-12-25
 
 - Remove the separate Action draw step; automatically reveal the instruction when entering Exhibitions.
