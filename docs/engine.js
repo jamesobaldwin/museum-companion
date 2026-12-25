@@ -26,13 +26,13 @@ function newGame(options,random=Math.random){
  const included=makeDeck(options.difficulty);
  const arch=regions.map(()=>({ai:{entry:false,mid:null,final:null,order:0},you:{entry:false,mid:null,final:null,order:0}}));
  if(options.arch){arch[rivals[rival].region].ai.entry=true;arch[Number(options.home)||0].you.entry=true;}
- return {schema:1,mode:options.mode,difficulty:options.difficulty,archEnabled:!!options.arch,marketEnabled:!!options.market,rival,included,deck:shuffle(included,random),discard:[],current:null,round:1,active:'you',phase:'explore',aiScore:0,youScore:0,aiPrestige:0,youPrestige:0,aiHand:4,exhibited:0,lastExhibitReceipt:null,marketBought:false,deployDone:false,arch,headline:'none',marketClosed:false,marketModifier:0,history:[],logs:[],aiMarketExhibited:0,aiMarketDiscarded:[],aiMarketFavours:0,finished:false,finalRound:null};
+ return {schema:1,mode:options.mode,difficulty:options.difficulty,archEnabled:!!options.arch,marketEnabled:!!options.market,rival,included,deck:shuffle(included,random),discard:[],current:null,round:1,active:'you',phase:'explore',aiScore:0,youScore:0,aiPrestige:0,youPrestige:0,aiHand:4,exhibited:0,lastExhibitReceipt:null,marketReceipt:null,marketBought:false,deployDone:false,arch,headline:'none',marketClosed:false,marketModifier:0,history:[],logs:[],aiMarketExhibited:0,aiMarketDiscarded:[],aiMarketFavours:0,finished:false,finalRound:null};
 }
 function draw(s,random=Math.random){
  if(s.current!==null)throw Error('Current instruction has not been resolved.');
  if(!s.deck.length){s.deck=shuffle(s.discard,random);s.discard=[];}
  if(!s.deck.length)throw Error('No instructions available.');
- s.current=s.deck.pop();s.exhibited=0;s.lastExhibitReceipt=null;s.marketBought=false;s.deployDone=false;return actions[s.current]
+ s.current=s.deck.pop();return actions[s.current]
 }
 function discardCurrent(s){if(s.current!==null){s.discard.push(s.current);s.current=null}}
 function access(s,region){if(!s.archEnabled)return {legal:true,cost:0};let a=s.arch[region];if(a.ai.entry)return {legal:true,cost:0};if(a.you.entry&&s.aiPrestige>0)return {legal:true,cost:1};return {legal:false,cost:0}}

@@ -5,15 +5,50 @@ const context=vm.createContext({window:{Engine:E},document:{getElementById:id=>i
 vm.runInContext(fs.readFileSync('docs/app.js','utf8'),context);const state=()=>vm.runInContext('s',context);const click=(a,attrs={})=>listeners.click({target:{closest:()=>({dataset:{action:a,...attrs}})}});
 function set(id,v){elem(id,v);return ids[id]}
 function setup(mode,arch,market){set('mode',mode);set('difficulty','standard');set('rival','0');set('home',2);set('arch','').checked=arch;set('market','').checked=market;click('start');}
-setup('advanced',true,true);assert.equal(state().phase,'explore');set('takeRegion',1);click('take');assert.equal(state().aiHand,5);assert.equal(state().youPrestige,1);click('next');assert.equal(state().phase,'player');click('next');assert.equal(state().phase,'reset');click('next');assert.equal(state().active,'ai');set('takeRegion',1);click('take');click('player-takes');click('next');assert.equal(state().phase,'draw');click('draw');assert.equal(state().phase,'deploy');click('next');assert.equal(state().phase,'market');click('next');assert.equal(state().phase,'exhibit');let count=E.actions[state().current].exhibit;for(let i=0;i<count;i++){set('exhibitVal',3);click('exhibit')}click('next');assert.equal(state().phase,'pool');click('next');assert.equal(state().phase,'discard');if(E.actions[state().current].discard&&state().aiHand>0)click('discard');else click('next');assert.equal(state().phase,'reset');click('next');assert.equal(state().round,2);assert.equal(state().active,'you');assert.equal(state().discard.length,1);assert(E.validateDeck(state()));assert(storage['museum-tabletop-v1']);click('undo');assert.equal(state().active,'ai');
-setup('normal',false,false);set('takeRegion',1);click('take');click('next');click('next');click('next');set('takeRegion',1);click('take');click('next');click('draw');assert.equal(state().phase,'exhibit');for(let i=0;i<E.actions[state().current].exhibit;i++){set('exhibitVal',2);click('exhibit')}click('next');assert.equal(state().phase,'reset');click('next');assert.equal(state().round,2);assert(E.validateDeck(state()));
-console.log('Passed UI-controller state transitions, undo, save, normal and combined advanced modes.');
 
-// A known two-exhibition turn: verify visible receipts, persistence, keyboard entry and undo.
-setup('normal',false,false);set('takeRegion',1);click('take');click('next');click('next');click('next');set('takeRegion',1);click('take');click('next');
-const actionId=state().deck.find(id=>E.actions[id].exhibit===2);
-state().deck=state().deck.filter(id=>id!==actionId);state().deck.push(actionId);
-click('draw');assert.match(ids.app.innerHTML,/0 of 2 exhibition slots used/);
+function rig(exhibits,discard){
+ const id=state().deck.find(id=>E.actions[id].exhibit===exhibits&&(discard===undefined||E.actions[id].discard===discard));
+ assert.notEqual(id,undefined);state().deck=state().deck.filter(x=>x!==id);state().deck.push(id);return id;
+}
+function startRival(mode,arch,market){
+ setup(mode,arch,market);assert.equal(state().phase,'explore');set('takeRegion',1);click('take');assert.equal(state().aiHand,5);assert.equal(state().youPrestige,1);click('next');assert.equal(state().phase,'player');click('next');assert.equal(state().phase,'reset');click('next');assert.equal(state().active,'ai');set('takeRegion',1);click('take');click('player-takes');
+}
+function finishRival(){
+ while(state().phase==='exhibit'&&state().exhibited<E.actions[state().current].exhibit&&state().aiHand>0){set('exhibitVal',3);click('exhibit')}
+ click('next');if(state().mode==='advanced'){assert.equal(state().phase,'pool');click('next');assert.equal(state().phase,'discard');if(E.actions[state().current].discard&&state().aiHand>0)click('discard');else click('next')}
+ assert.equal(state().phase,'reset');click('next');assert.equal(state().round,2);assert.equal(state().active,'you');assert.equal(state().discard.length,1);assert(E.validateDeck(state()));assert(storage['museum-tabletop-v1']);
+}
+for(const mode of ['normal','advanced'])for(const arch of [false,true])for(const market of [false,true]){
+ startRival(mode,arch,market);const id=rig(2),n=state().deck.length;click('next');
+ if(arch){assert.equal(state().phase,'deploy');assert.equal(state().current,null);assert.equal(state().deck.length,n);click('next')}
+ if(market){assert.equal(state().phase,'market');assert.equal(state().current,null);assert.equal(state().deck.length,n);click('next')}
+ assert.equal(state().phase,'exhibit');assert.equal(state().current,id);assert.equal(state().deck.length,n-1);assert.match(ids.app.innerHTML,/Action card/);
+ finishRival();click('undo');assert.equal(state().active,'ai');
+}
+console.log('Passed delayed draw and full turn flow for all eight configurations.');
+
+// Purchase selection is resolved only after the Action card is revealed.
+function selectMarket(value=3){set('marketVal',value);set('marketPosition',0);set('marketCiv','Roman');set('marketDomain','None');click('buy-market')}
+for(const count of [0,1,2]){
+ startRival('advanced',true,true);const id=rig(count),n=state().deck.length;
+ state().aiPrestige=12;click('next');assert.equal(state().phase,'deploy');assert.equal(state().current,null);
+ click('deploy',{region:1,slot:'prestige'});assert.equal(state().phase,'market');assert.equal(state().current,null);assert.equal(state().aiPrestige,8);assert.equal(state().deployDone,true);
+ const hand=state().aiHand;selectMarket();
+ assert.equal(state().phase,'exhibit');assert.equal(state().current,id);assert.equal(state().deck.length,n-1);assert.equal(state().deployDone,true);assert.equal(state().aiHand,hand);
+ assert.equal(state().exhibited,count?1:0);assert.equal(state().aiScore,count?3:0);assert.equal(state().aiPrestige,count?5:8);assert.equal(state().aiMarketExhibited,count?1:0);
+ assert.match(ids.app.innerHTML,count?/Black Market purchase recorded/:/Black Market purchase canceled/);
+ assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.marketReceipt.purchased,!!count);
+ click('undo');assert.equal(state().phase,'market');assert.equal(state().current,null);assert.equal(state().aiPrestige,8);assert.equal(state().deployDone,true);assert.equal(state().deck.length,n);selectMarket();finishRival();
+}
+console.log('Passed purchase/zero-slot cancellation, accounting, persistence and undo checks.');
+
+// Existing pre-draw and already-drawn v0.1.1 saves resume without drawing twice.
+startRival('advanced',true,true);let n=state().deck.length;state().phase='draw';vm.runInContext('render()',context);assert.equal(state().phase,'deploy');assert.equal(state().deck.length,n);click('next');assert.equal(state().phase,'market');
+rig(2);E.draw(state());const oldCard=state().current;const oldDeck=state().deck.length;state().aiPrestige=8;vm.runInContext('render()',context);selectMarket();assert.equal(state().current,oldCard);assert.equal(state().deck.length,oldDeck);assert.equal(state().exhibited,1);
+startRival('normal',false,false);state().phase='draw';rig(2);vm.runInContext('render()',context);assert.equal(state().phase,'exhibit');assert.equal(state().current,null);assert.match(ids.app.innerHTML,/Reveal Action card/);click('draw');assert.equal(E.actions[state().current].exhibit,2);
+
+// A known two-exhibition turn: visible receipts, persistence, keyboard entry and undo.
+startRival('normal',false,false);rig(2);click('next');assert.match(ids.app.innerHTML,/0 of 2 exhibition slots used/);
 set('exhibitVal',4);click('exhibit');
 assert.match(ids.app.innerHTML,/Exhibition 1 of 2 recorded/);assert.match(ids.app.innerHTML,/\+4 VP/);assert.match(ids.app.innerHTML,/1 exhibition remaining/);assert.match(ids.app.innerHTML,/Record exhibition 2 of 2/);
 assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.lastExhibitReceipt.value,4);
@@ -23,4 +58,4 @@ assert(prevented);assert.equal(state().exhibited,2);assert.equal(state().aiScore
 assert.match(ids.app.innerHTML,/Exhibition 2 of 2 recorded/);assert.match(ids.app.innerHTML,/\+5 VP · \+1 Prestige/);assert.match(ids.app.innerHTML,/All exhibitions complete/);
 click('undo');assert.equal(state().exhibited,1);assert.match(ids.app.innerHTML,/Exhibition 1 of 2 recorded/);assert.doesNotMatch(ids.app.innerHTML,/Exhibition 2 of 2 recorded/);
 click('undo');assert.equal(state().exhibited,0);assert.doesNotMatch(ids.app.innerHTML,/Exhibition 1 of 2 recorded/);
-console.log('Passed exhibition confirmation, persistence, keyboard entry and undo checks.');
+console.log('Passed legacy save compatibility, exhibition confirmation, persistence, keyboard entry and undo.');

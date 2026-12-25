@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.2 — 2026-12-25
+
+- Remove the separate Action draw step; automatically reveal the instruction when entering Exhibitions.
+- Resolve expedition investment first, then select any market purchase; cancel the selection without payment if the revealed instruction has no available slots.
+- Maintain the exhibition allowance, discard count and deck lifecycle, and resume existing saves without a duplicate draw.
+
 ## v0.1.1 — 2026-12-25
 
 - Prominent exhibition confirmation with recorded VP, Masterpiece Prestige, progress and remaining allowance.
