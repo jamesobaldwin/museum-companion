@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.1 — 2026-12-25
+
+- Prominent exhibition confirmation with recorded VP, Masterpiece Prestige, progress and remaining allowance.
+- Confirmation survives reload and follows undo; Enter in the value field records the exhibition.
+- Compatible with existing locally saved sessions; no scoring or house-rule changes.
+
 ## v0.1.0 — 2026-12-25
 
 - Initial static tabletop assistant with independently selectable Normal and Advanced procedures.
