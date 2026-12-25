@@ -71,3 +71,16 @@ for(const count of [0,2]){
  click('undo');assert.equal(state().phase,'market');assert.equal(state().aiPrestige,5);assert.equal(state().current,null);
 }
 console.log('Passed off-priority Market purchase, rejection, zero-slot cancellation and undo.');
+
+// Common Pool receipts are prominent, saved, and reversible.
+startRival('advanced',false,false);rig(0,0);click('next');click('next');assert.equal(state().phase,'pool');
+state().aiPrestige=4;const youBefore=state().youPrestige,handBefore=state().aiHand,scoreBefore=state().aiScore;
+set('poolFrom','you');set('poolVal',5);set('poolCards',2);set('poolCovered',4);click('pool-buy');
+assert.equal(state().youPrestige,youBefore+2);assert.equal(state().aiPrestige,3);assert.equal(state().aiHand,handBefore-2);assert.equal(state().aiScore,scoreBefore+5);
+assert.match(ids.app.innerHTML,/Common Pool purchase 1 recorded/);assert.match(ids.app.innerHTML,/\+5 VP · \+1 rival Prestige/);assert.match(ids.app.innerHTML,/2 Prestige transferred to you/);assert.match(ids.app.innerHTML,/2 payment cards \(total value 4\)/);
+assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.lastPoolReceipt.number,1);
+set('poolFrom','ai');set('poolVal',2);set('poolCards',1);set('poolCovered',2);click('pool-buy');
+assert.match(ids.app.innerHTML,/Common Pool purchase 2 recorded/);assert.match(ids.app.innerHTML,/No Prestige paid \(own-pool exchange\)/);
+assert.equal(state().youPrestige,youBefore+2);click('undo');assert.match(ids.app.innerHTML,/Common Pool purchase 1 recorded/);assert.equal(state().lastPoolReceipt.number,1);
+click('undo');assert.doesNotMatch(ids.app.innerHTML,/Common Pool purchase 1 recorded/);assert.equal(state().youPrestige,youBefore);assert.equal(state().aiPrestige,4);
+console.log('Passed Common Pool receipt, persistence, transfers and undo checks.');

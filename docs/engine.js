@@ -26,7 +26,7 @@ function newGame(options,random=Math.random){
  const included=makeDeck(options.difficulty);
  const arch=regions.map(()=>({ai:{entry:false,mid:null,final:null,order:0},you:{entry:false,mid:null,final:null,order:0}}));
  if(options.arch){arch[rivals[rival].region].ai.entry=true;arch[Number(options.home)||0].you.entry=true;}
- return {schema:1,mode:options.mode,difficulty:options.difficulty,archEnabled:!!options.arch,marketEnabled:!!options.market,rival,included,deck:shuffle(included,random),discard:[],current:null,round:1,active:'you',phase:'explore',aiScore:0,youScore:0,aiPrestige:0,youPrestige:0,aiHand:4,exhibited:0,lastExhibitReceipt:null,marketReceipt:null,marketBought:false,deployDone:false,arch,headline:'none',marketClosed:false,marketModifier:0,history:[],logs:[],aiMarketExhibited:0,aiMarketDiscarded:[],aiMarketFavours:0,finished:false,finalRound:null};
+ return {schema:1,mode:options.mode,difficulty:options.difficulty,archEnabled:!!options.arch,marketEnabled:!!options.market,rival,included,deck:shuffle(included,random),discard:[],current:null,round:1,active:'you',phase:'explore',aiScore:0,youScore:0,aiPrestige:0,youPrestige:0,aiHand:4,exhibited:0,lastExhibitReceipt:null,lastPoolReceipt:null,poolPurchaseCount:0,marketReceipt:null,marketBought:false,deployDone:false,arch,headline:'none',marketClosed:false,marketModifier:0,history:[],logs:[],aiMarketExhibited:0,aiMarketDiscarded:[],aiMarketFavours:0,finished:false,finalRound:null};
 }
 function draw(s,random=Math.random){
  if(s.current!==null)throw Error('Current instruction has not been resolved.');
@@ -76,6 +76,21 @@ function placeAgent(s,region,slot,who='ai'){
  if(who==='ai'&&s.headline==='rebate')s.aiPrestige++;
 }
 function archBonus(s,who){return s.arch.reduce((n,x)=>n+(x[who].final?(x[who].order===1?15:7)+(x[who].final==='vp'?4:0):0),0)}
+// Purchases from another curator transfer both access fee and any Prestige
+// used for the price directly to that curator. Own-pool exchanges use cards.
+function buyFromPool(s,from,value,cards,covered){
+ if(s.active!=='ai'||s.mode!=='advanced'||s.phase!=='pool')throw Error('No Common Pool transaction available.');
+ if(!['you','ai'].includes(from))throw Error('Choose a Common Pool.');
+ if(!Number.isInteger(value)||value<1||value>5||!Number.isInteger(cards)||cards<0||!Number.isInteger(covered)||covered<0||cards>s.aiHand||(!cards&&covered)||cards&&(covered<cards||covered>cards*5))throw Error('Check the number and value of payment cards.');
+ if(from==='ai'&&covered<value)throw Error('Own pool exchange must cover value with reserve objects.');
+ const fee=from==='you'?1:0,extra=Math.max(0,value-covered),cost=fee+extra;
+ if(s.aiPrestige<cost)throw Error('Not enough Prestige for this transaction.');
+ const number=(s.poolPurchaseCount??(s.logs||[]).filter(x=>x.startsWith('R'+s.round+' · Common Pool purchase value ')).length)+1;
+ s.aiHand-=cards;s.aiPrestige-=cost;if(from==='you')s.youPrestige+=cost;
+ s.aiScore+=value;if(value===5)s.aiPrestige++;
+ s.poolPurchaseCount=number;s.lastPoolReceipt={number,from,value,cards,covered,fee,extra,cost};
+ return s.lastPoolReceipt;
+}
 // House rule: a relevant market object either pursues a fixed Rival focus or
 // completes/extends a scoring collection using two or more exhibited members.
 function marketEligibility(r,civ,domain,members){
@@ -86,6 +101,6 @@ function marketEligibility(r,civ,domain,members){
 function marketCost(value,position,modifier=0){return Math.max(0,Number(value)-Math.floor(Number(position)/2)+Number(modifier))}
 function marketPenalty(favours,exhibited,discarded){return favours+exhibited+discarded.length<4?0:favours+exhibited+discarded.reduce((a,b)=>a+Number(b),0)}
 function validateDeck(s){let ids=[...s.deck,...s.discard,...(s.current===null?[]:[s.current])];return ids.length===s.included.length&&new Set(ids).size===ids.length&&s.included.every(x=>ids.includes(x))}
-const engine={regions,domains,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,proposeDeploy,placeAgent,archBonus,marketEligibility,marketCost,marketPenalty,validateDeck};
+const engine={regions,domains,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,proposeDeploy,placeAgent,archBonus,buyFromPool,marketEligibility,marketCost,marketPenalty,validateDeck};
 if(typeof module!=='undefined')module.exports=engine;else root.Engine=engine;
 })(typeof globalThis!=='undefined'?globalThis:this);

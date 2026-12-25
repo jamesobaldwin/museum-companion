@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.4 — 2026-12-25
+
+- Persistent Common Pool purchase confirmation showing purchase number, source, scoring, payment cards and Prestige transfers.
+- Fix additional Prestige payments to the owner when buying from another player’s Common Pool. Previously only the fee was credited. Historical transactions are not automatically re-scored.
+- Verify mixed payments, masterpieces, self-pool exchanges, undo and old-save compatibility.
+
 ## v0.1.3 — 2026-12-25
 
 - Black Market house rule: allow an off-priority object that completes or enlarges a scoring collection (two or more qualifying objects already exhibited).

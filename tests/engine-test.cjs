@@ -27,3 +27,16 @@ assert.equal(E.marketEligibility(phoenician,'None','Warfare',2),'collection');
 assert.equal(E.marketEligibility(phoenician,'None','None',2),null);
 assert.equal(E.marketEligibility(phoenician,'Mayan','Theology',2),null);
 console.log('Passed Black Market collection eligibility checks.');
+
+// Common Pool payments: access fee AND price shortfall transfer to the owner.
+const trade=E.newGame({mode:'advanced',arch:false,market:false,rival:4,difficulty:'standard'});
+trade.active='ai';trade.phase='pool';trade.aiPrestige=2;trade.aiHand=3;
+const receipt=E.buyFromPool(trade,'you',5,2,4);
+assert.deepEqual(receipt,{number:1,from:'you',value:5,cards:2,covered:4,fee:1,extra:1,cost:2});
+assert.equal(trade.youPrestige,2);assert.equal(trade.aiPrestige,1);assert.equal(trade.aiScore,5);assert.equal(trade.aiHand,1);
+assert.throws(()=>E.buyFromPool(trade,'you',2,0,0),/Not enough Prestige/);
+assert.equal(trade.lastPoolReceipt.number,1);
+const own=E.buyFromPool(trade,'ai',2,1,2);assert.equal(own.number,2);assert.equal(trade.youPrestige,2);assert.equal(trade.aiPrestige,1);assert.equal(trade.aiScore,7);
+delete trade.poolPurchaseCount;trade.logs=['R1 · Common Pool purchase value 5','R1 · Common Pool purchase value 2'];trade.aiPrestige=4;
+assert.equal(E.buyFromPool(trade,'you',3,0,0).number,3);assert.equal(trade.youPrestige,6);assert.equal(trade.aiPrestige,0);
+console.log('Passed Common Pool payment, Prestige transfer, Masterpiece and old-save accounting.');
