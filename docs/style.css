@@ -71,3 +71,10 @@ dialog::backdrop{background:#14232fa6}
  .dashboard .phase-panel{grid-column:2;grid-row:2}
 }
 @media(min-width:760px) and (max-width:999px){.dashboard-side .trackers{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}}
+
+/* Placement is recorded directly in the human continent cell. */
+.expedition-select{font-size:14px;min-width:0;margin-top:3px}
+.expedition-position{min-height:24px;overflow-wrap:anywhere}
+.expedition-unavailable{font-size:12px}
+.expedition-summary{line-height:1.4;margin-bottom:5px}
+.regioncols>div{min-width:0}

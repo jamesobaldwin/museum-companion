@@ -107,3 +107,28 @@ click('panel',{panel:'rival'});assert.match(ids.app.innerHTML,/Save rival totals
 click('panel',{panel:'you'});assert.match(ids.app.innerHTML,/Save your totals/);assert.doesNotMatch(ids.app.innerHTML,/Save rival totals/);click('close-panel');
 click('panel',{panel:'movement'});set('moveFrom','external');set('moveTo','aiHand');set('moveCount',2);const previous=state().aiHand;click('move-objects');assert.equal(state().aiHand,previous+2);
 console.log('Passed separate tracker panels, player Common Pool purchase, receipts, undo and manual card effects.');
+
+// Expedition cells are state-aware: no extra form, no occupied spaces, no skipped tiers.
+setup('advanced',true,false);click('panel',{panel:'expedition'});
+function placementOptions(region){
+ const match=ids.app.innerHTML.match(new RegExp(String.raw`<select[^>]*id="yourDeploy${region}"[^>]*>([\s\S]*?)</select>`));
+ return match?[...match[1].matchAll(/<option value="([^"]+)"/g)].map(x=>x[1]):[];
+}
+function selectPlacement(region,slot){listeners.change({target:{id:'yourDeploy'+region,value:slot}});}
+assert.doesNotMatch(ids.app.innerHTML,/Record your placement/);
+assert.deepEqual(placementOptions(0),['entry']);assert.deepEqual(placementOptions(2),['favour','prestige','access']);
+selectPlacement(0,'entry');assert.equal(state().arch[0].you.entry,true);assert.deepEqual(placementOptions(0),['favour','prestige','access']);
+state().arch[0].ai.entry=true;state().arch[0].ai.mid='prestige';vm.runInContext('render()',context);
+assert.deepEqual(placementOptions(0),['favour','access']);
+selectPlacement(0,'prestige');assert.equal(state().arch[0].you.mid,null);assert.match(ids.app.innerHTML,/That deployment is not legal/);
+selectPlacement(0,'access');assert.equal(state().arch[0].you.mid,'access');assert.deepEqual(placementOptions(0),['vp','cash']);
+state().arch[0].ai.final='cash';state().arch[0].ai.order=1;vm.runInContext('render()',context);
+assert.deepEqual(placementOptions(0),['vp']);const pBefore=state().youPrestige;
+selectPlacement(0,'vp');assert.equal(state().arch[0].you.final,'vp');assert.equal(state().arch[0].you.order,2);assert.deepEqual(placementOptions(0),[]);assert.equal(state().youPrestige,pBefore);
+assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.arch[0].you.final,'vp');assert.match(ids.app.innerHTML,/Final \+4 VP/);
+click('close-panel');click('undo');assert.equal(state().arch[0].you.final,null);click('panel',{panel:'expedition'});assert.deepEqual(placementOptions(0),['vp']);
+// A rival's final placement is read-only and marker limits hide unavailable human placements.
+state().arch[1].you={entry:true,mid:'prestige',final:'vp',order:1};state().arch[2].you={entry:true,mid:'favour',final:'cash',order:1};vm.runInContext('render()',context);
+assert.equal(E.tokensUsed(state(),'you'),10);assert.deepEqual(placementOptions(3),[]);assert.match(ids.app.innerHTML,/No legal next space/);
+assert.doesNotMatch(ids.app.innerHTML,/id="rivalDeploy/);
+console.log('Passed inline expedition menus, legal progression, occupied spaces, marker limits, persistence and undo.');

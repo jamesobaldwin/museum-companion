@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.1 — 2026-12-25
+
+- Record a human archaeologist directly in the current continent cell, without a separate placement form.
+- Show only the legal next spaces based on current network tier, opponent occupancy and available markers. Display completed networks and rival placements as read-only; keep the physical payment procedure, logging, save and undo unchanged.
+- Show both curators' marker usage and expedition bonus totals.
+
 ## v0.3.0 — 2026-12-25
 
 - Compact dashboard with independent player and rival summaries; tap a tile to edit in a dialog. Move priorities, expedition and market controls, activity/deck and phase guidance into dialogs.
