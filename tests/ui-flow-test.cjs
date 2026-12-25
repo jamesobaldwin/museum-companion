@@ -28,7 +28,7 @@ for(const mode of ['normal','advanced'])for(const arch of [false,true])for(const
 console.log('Passed delayed draw and full turn flow for all eight configurations.');
 
 // Purchase selection is resolved only after the Action card is revealed.
-function selectMarket(value=3){set('marketVal',value);set('marketPosition',0);set('marketCiv','Roman');set('marketDomain','None');set('marketMembers',0);click('buy-market')}
+function selectMarket(value=3){set('marketVal',value);set('marketPosition',0);set('marketCategory','civ:Roman');set('marketMembers',0);click('buy-market')}
 for(const count of [0,1,2]){
  startRival('advanced',true,true);const id=rig(count),n=state().deck.length;
  state().aiPrestige=12;click('next');assert.equal(state().phase,'deploy');assert.equal(state().current,null);
@@ -63,7 +63,7 @@ console.log('Passed legacy save compatibility, exhibition confirmation, persiste
 // An unrelated Mayan object may be bought if it completes a collection.
 for(const count of [0,2]){
  startRival('advanced',false,true);rig(count);state().aiPrestige=5;click('next');assert.equal(state().phase,'market');
- set('marketVal',2);set('marketPosition',0);set('marketCiv','Mayan');set('marketDomain','None');set('marketMembers',1);
+ set('marketVal',2);set('marketPosition',0);set('marketCategory','civ:Mayan');set('marketMembers',1);
  const before=JSON.stringify(state());assert.throws(()=>click('buy-market'),/at least 2 matching objects/);assert.equal(JSON.stringify(state()),before);
  set('marketMembers',2);click('buy-market');assert.equal(state().phase,'exhibit');assert.equal(state().marketReceipt.reason,'collection');assert.equal(state().marketReceipt.purchased,!!count);
  assert.equal(state().aiScore,count?2:0);assert.equal(state().aiPrestige,count?3:5);assert.equal(state().exhibited,count?1:0);
@@ -75,11 +75,11 @@ console.log('Passed off-priority Market purchase, rejection, zero-slot cancellat
 // Common Pool receipts are prominent, saved, and reversible.
 startRival('advanced',false,false);rig(0,0);click('next');click('next');assert.equal(state().phase,'pool');
 state().aiPrestige=4;const youBefore=state().youPrestige,handBefore=state().aiHand,scoreBefore=state().aiScore;
-set('poolFrom','you');set('poolVal',5);set('poolCards',2);set('poolCovered',4);click('pool-buy');
+set('poolFrom','you');set('poolVal',5);set('poolPayment','2, 2');click('pool-buy');
 assert.equal(state().youPrestige,youBefore+2);assert.equal(state().aiPrestige,3);assert.equal(state().aiHand,handBefore-2);assert.equal(state().aiScore,scoreBefore+5);
 assert.match(ids.app.innerHTML,/Common Pool purchase 1 recorded/);assert.match(ids.app.innerHTML,/\+5 VP · \+1 rival Prestige/);assert.match(ids.app.innerHTML,/2 Prestige transferred to you/);assert.match(ids.app.innerHTML,/2 payment cards \(total value 4\)/);
 assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.lastPoolReceipt.number,1);
-set('poolFrom','ai');set('poolVal',2);set('poolCards',1);set('poolCovered',2);click('pool-buy');
+state().aiPool=1;set('poolFrom','ai');set('poolVal',2);set('poolPayment','2');click('pool-buy');
 assert.match(ids.app.innerHTML,/Common Pool purchase 2 recorded/);assert.match(ids.app.innerHTML,/No Prestige paid \(own-pool exchange\)/);
 assert.equal(state().youPrestige,youBefore+2);click('undo');assert.match(ids.app.innerHTML,/Common Pool purchase 1 recorded/);assert.equal(state().lastPoolReceipt.number,1);
 click('undo');assert.doesNotMatch(ids.app.innerHTML,/Common Pool purchase 1 recorded/);assert.equal(state().youPrestige,youBefore);assert.equal(state().aiPrestige,4);
@@ -95,3 +95,15 @@ for(let i=0;i<4;i++)set('inv'+i,i===2?'3':'');click('investment-save');selectMar
 assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.aiExperts.length,1);
 click('undo');assert.equal(state().phase,'market');assert.equal(state().aiHand,4);assert.equal(state().aiMarketExhibited,0);selectMarket();finishRival();
 console.log('Passed strategic expedition funding, Expert evaluation and purchase, zero-action extra market exhibit, persistence and undo.');
+
+// Separate tracker popups, human Common Pool receipt and single-input payment, undo.
+setup('advanced',false,false);assert.match(ids.app.innerHTML,/your-tracker/);assert.match(ids.app.innerHTML,/rival-tracker/);assert.doesNotMatch(ids.app.innerHTML,/Compare available objects/);
+set('takeRegion',1);click('take');click('next');assert.equal(state().phase,'player');
+state().aiPool=2;state().youPrestige=5;
+click('panel',{panel:'your-pool'});assert.match(ids.app.innerHTML,/id="activeDialog"/);set('yourPoolVal',5);set('yourPoolPayment','3, 1');click('your-pool-buy');
+assert.equal(state().aiPool,3);assert.equal(state().aiPrestige,2);assert.equal(state().youPrestige,4);assert.equal(state().youScore,5);assert.match(ids.app.innerHTML,/Your Common Pool purchase 1 recorded/);assert.doesNotMatch(ids.app.innerHTML,/id="activeDialog"/);
+click('undo');assert.equal(state().aiPool,2);assert.equal(state().youPrestige,5);assert.equal(state().youScore,0);
+click('panel',{panel:'rival'});assert.match(ids.app.innerHTML,/Save rival totals/);assert.doesNotMatch(ids.app.innerHTML,/Save your totals/);click('close-panel');
+click('panel',{panel:'you'});assert.match(ids.app.innerHTML,/Save your totals/);assert.doesNotMatch(ids.app.innerHTML,/Save rival totals/);click('close-panel');
+click('panel',{panel:'movement'});set('moveFrom','external');set('moveTo','aiHand');set('moveCount',2);const previous=state().aiHand;click('move-objects');assert.equal(state().aiHand,previous+2);
+console.log('Passed separate tracker panels, player Common Pool purchase, receipts, undo and manual card effects.');

@@ -36,7 +36,7 @@ assert.deepEqual(receipt,{number:1,from:'you',value:5,cards:2,covered:4,fee:1,ex
 assert.equal(trade.youPrestige,2);assert.equal(trade.aiPrestige,1);assert.equal(trade.aiScore,5);assert.equal(trade.aiHand,1);
 assert.throws(()=>E.buyFromPool(trade,'you',2,0,0),/Not enough Prestige/);
 assert.equal(trade.lastPoolReceipt.number,1);
-const own=E.buyFromPool(trade,'ai',2,1,2);assert.equal(own.number,2);assert.equal(trade.youPrestige,2);assert.equal(trade.aiPrestige,1);assert.equal(trade.aiScore,7);
+trade.aiPool=1;const own=E.buyFromPool(trade,'ai',2,1,2);assert.equal(own.number,2);assert.equal(trade.youPrestige,2);assert.equal(trade.aiPrestige,1);assert.equal(trade.aiScore,7);
 delete trade.poolPurchaseCount;trade.logs=['R1 · Common Pool purchase value 5','R1 · Common Pool purchase value 2'];trade.aiPrestige=4;
 assert.equal(E.buyFromPool(trade,'you',3,0,0).number,3);assert.equal(trade.youPrestige,6);assert.equal(trade.aiPrestige,0);
 console.log('Passed Common Pool payment, Prestige transfer, Masterpiece and old-save accounting.');
@@ -61,3 +61,21 @@ assert.equal(E.investmentPlan(pay,6,3).prestige,0);assert.deepEqual(E.investment
 pay.aiHand=2;assert.equal(E.investmentPlan(pay,4),null);assert.equal(E.investmentPlan(pay,3).cards.length,0);
 pay.aiHand=4;assert.equal(E.expertPlan(pay,[{category:'Agriculture',cost:2},{category:'Phoenician',cost:4},{category:'Culture',cost:1}]).category,'Phoenician');
 console.log('Passed strategic network commitment, saving, specialization, expansion demand, token limits, payment optimization and Expert ranking.');
+
+// The new object-count ledger records both directions of Common Pool transfers.
+let ledger=E.newGame({mode:'advanced',arch:true,rival:4,difficulty:'standard',home:1});
+ledger.phase='player';ledger.aiPool=2;ledger.youPrestige=4;
+let purchase=E.playerPoolPurchase(ledger,5,[2,1]);
+assert.equal(purchase.cost,3);assert.equal(ledger.aiPool,3);assert.equal(ledger.aiPrestige,3);assert.equal(ledger.youPrestige,2);assert.equal(ledger.youScore,5);assert.equal(ledger.aiHand,4);
+E.moveObjects(ledger,'external','aiHand',2);assert.equal(ledger.aiHand,6);
+E.moveObjects(ledger,'aiHand','aiPool',2);assert.equal(ledger.aiPool,5);assert.equal(ledger.aiHand,4);
+assert.throws(()=>E.moveObjects(ledger,'aiHand','aiPool',5),/Not enough cards/);
+ledger.active='ai';ledger.phase='pool';E.buyFromPool(ledger,'ai',2,1,2);assert.equal(ledger.aiPool,5);assert.equal(ledger.aiMuseum,1);
+E.buyFromPool(ledger,'you',2,1,2);assert.equal(ledger.aiPool,5);assert.equal(ledger.aiMuseum,2);
+delete ledger.aiPool;delete ledger.aiMuseum;E.buyFromPool(ledger,'ai',1,1,1);assert.equal(ledger.aiPool,undefined);assert.equal(ledger.aiMuseum,undefined);
+ledger.active='you';ledger.phase='explore';let prestige=ledger.aiPrestige;E.playerBorrow(ledger);assert.equal(ledger.aiPrestige,prestige+1);assert.throws(()=>E.playerBorrow(ledger),/No unrecorded/);
+console.log('Passed two-way Common Pool transfers, card counts, unusual movements, borrowing and legacy unknown counts.');
+
+let batch=E.newGame({mode:'advanced',rival:4,difficulty:'standard'});batch.phase='player';batch.aiPool=3;batch.youPrestige=5;
+let batchReceipt=E.playerPoolPurchase(batch,[5,2],[5]);assert.equal(batchReceipt.fee,2);assert.equal(batchReceipt.cost,4);assert.equal(batch.aiPool,2);assert.equal(batch.youScore,7);assert.equal(batch.youPrestige,2);assert.equal(batch.aiPrestige,4);
+console.log('Passed bundled human Common Pool payment and per-object fees.');

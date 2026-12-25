@@ -2,12 +2,20 @@
 
 An independent, browser-based assistant for playing the physical *Museum* (2019) board game solo. It manages shuffled action instructions, rival priorities, turn guidance, and local session progress. Optional Archaeologists and Black Market modules are experimental house rules.
 
-**Version:** 0.2.0 — Strategic rival playtest.  
+**Version:** 0.3.0 — Compact table dashboard and transaction tracking.  
 **App:** https://jamesobaldwin.github.io/museum-companion/
 
 ## Use
 
 Open the app in Safari or another modern browser. On iPad, select Share → Add to Home Screen for quick access. Game state stays on the device, not in this repository. To migrate an existing game from a different hosting origin, export a JSON backup there and restore it at the new address.
+
+## Compact table dashboard
+
+Tap **You** or **Rival** to edit their separate trackers. Priorities, expedition placement and Headline, market ledger, session logs, action deck, and phase guidance each open in an on-demand popup. Only the current turn step remains expanded. Regular exhibitions can be recorded with a single value button; Common Pool payment cards can be entered by tapping values rather than typing.
+
+In Advanced mode, during your actions, use **Buy from rival Common Pool**. Select one or more purchased object values and your payment cards. The app calculates the fee per object, additional Prestige, payment-card destination, museum VP, and masterpiece Prestige. It also updates the rival pool count. Record unusual card effects through **Rival card movement**, and borrowed archaeological access in Exploration.
+
+New sessions automatically count rival hand, Common Pool and exhibited objects. Older sessions retain their existing totals; previously untracked museum and Common Pool counts show a dash until you reconcile the physical counts once. The app still tracks counts, not the identity and collection membership of each physical object.
 
 ## Strategic rival playtest (optional)
 

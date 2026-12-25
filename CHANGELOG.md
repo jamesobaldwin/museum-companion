@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.0 — 2026-12-25
+
+- Compact dashboard with independent player and rival summaries; tap a tile to edit in a dialog. Move priorities, expedition and market controls, activity/deck and phase guidance into dialogs.
+- Remove the optional object comparison form; add one-tap exhibit values and payment-card values, and simplify Black Market category entry.
+- Record purchases from the rival Common Pool, including grouped purchases, per-object Prestige fees, all payment cards, VP and masterpieces; add recorded borrowed access and unusual rival card movements.
+- Track rival museum and Common Pool card counts throughout normal actions and experimental investment payments. Old saves retain their existing totals and leave new counts unknown until reconciled.
+- Preserve official and strategic rival procedures, decks, local saves and undo. The investment priority-card redesign is not included in this release.
+
 ## v0.2.0 — 2026-12-25
 
 - Optional strategic rival: commit to useful expedition networks, save toward higher tiers, and expand based on actual acquisition demand.

@@ -26,7 +26,40 @@ function newGame(options,random=Math.random){
  const included=makeDeck(options.difficulty);
  const arch=regions.map(()=>({ai:{entry:false,mid:null,final:null,order:0},you:{entry:false,mid:null,final:null,order:0}}));
  if(options.arch){arch[rivals[rival].region].ai.entry=true;arch[Number(options.home)||0].you.entry=true;}
- return {schema:1,mode:options.mode,difficulty:options.difficulty,enhanced:!!options.enhanced,regionPicks:[0,0,0,0],investmentCards:[],aiExperts:[],archEnabled:!!options.arch,marketEnabled:!!options.market,rival,included,deck:shuffle(included,random),discard:[],current:null,round:1,active:'you',phase:'explore',aiScore:0,youScore:0,aiPrestige:0,youPrestige:0,aiHand:4,exhibited:0,lastExhibitReceipt:null,lastPoolReceipt:null,poolPurchaseCount:0,marketReceipt:null,marketBought:false,deployDone:false,arch,headline:'none',marketClosed:false,marketModifier:0,history:[],logs:[],aiMarketExhibited:0,aiMarketDiscarded:[],aiMarketFavours:0,finished:false,finalRound:null};
+ return {schema:1,mode:options.mode,difficulty:options.difficulty,enhanced:!!options.enhanced,regionPicks:[0,0,0,0],investmentCards:[],aiExperts:[],archEnabled:!!options.arch,marketEnabled:!!options.market,rival,included,deck:shuffle(included,random),discard:[],current:null,round:1,active:'you',phase:'explore',aiScore:0,youScore:0,aiPrestige:0,youPrestige:0,aiHand:4,aiPool:0,aiMuseum:0,exhibited:0,lastExhibitReceipt:null,lastPoolReceipt:null,poolPurchaseCount:0,marketReceipt:null,marketBought:false,deployDone:false,arch,headline:'none',marketClosed:false,marketModifier:0,history:[],logs:[],aiMarketExhibited:0,aiMarketDiscarded:[],aiMarketFavours:0,finished:false,finalRound:null};
+}
+// Older sessions did not track pool/museum counts. Never fabricate totals.
+function countChange(s,key,n){
+ if(!Number.isInteger(s[key]))return;
+ if(s[key]+n<0)throw Error('Not enough objects in '+({aiHand:'the reserve',aiPool:'the Common Pool',aiMuseum:'the museum'}[key]||key)+'. Correct the tracker if the physical count differs.');
+ s[key]+=n;
+}
+function moveObjects(s,from,to,n){
+ const zones=['external','aiHand','aiPool','aiMuseum'];
+ if(!zones.includes(from)||!zones.includes(to)||from===to||!Number.isInteger(n)||n<1)throw Error('Choose different card locations and a positive quantity.');
+ if(s.mode==='normal'&&(from==='aiPool'||to==='aiPool'))throw Error('The rival has no Common Pool in Normal mode.');
+ if(from!=='external'&&Number.isInteger(s[from])&&s[from]<n)throw Error('Not enough cards in the source location.');
+ if(from!=='external')countChange(s,from,-n);
+ if(to!=='external')countChange(s,to,n);
+ // The exact payment-card identity is unknown after a manual reserve change.
+ if(from==='aiHand'||to==='aiHand')s.investmentCards=[];
+}
+function playerPoolPurchase(s,objects,payments){
+ if(s.mode!=='advanced'||s.active!=='you'||s.phase!=='player')throw Error('Purchase from the rival Common Pool during your actions in Advanced mode.');
+ const values=Array.isArray(objects)?objects:[objects],valid=v=>Number.isInteger(v)&&v>=1&&v<=5;
+ if(!values.length||!values.every(valid)||!Array.isArray(payments)||!payments.every(valid))throw Error('Check the purchased and payment card values.');
+ if(Number.isInteger(s.aiPool)&&s.aiPool<values.length)throw Error('Not enough objects in the rival Common Pool. Correct its count if needed.');
+ const value=values.reduce((n,v)=>n+v,0),masterpieces=values.filter(v=>v===5).length,covered=payments.reduce((n,v)=>n+v,0),extra=Math.max(0,value-covered),fee=values.length,cost=fee+extra;
+ if(s.youPrestige<cost)throw Error('Not enough Prestige for the access fees and purchase payment. Update your Prestige tracker if needed.');
+ countChange(s,'aiPool',payments.length-values.length);s.youPrestige-=cost;s.aiPrestige+=cost;s.youScore+=value;s.youPrestige+=masterpieces;
+ const receipt={value,objects:values.slice(),masterpieces,payments:payments.slice(),covered,fee,extra,cost,number:(s.youPoolPurchases||0)+1};
+ s.youPoolPurchases=receipt.number;s.lastYouPoolReceipt=receipt;return receipt;
+}
+function playerBorrow(s){
+ if(!s.archEnabled||s.phase!=='explore'||s.youPrestige<1||s.youBorrowed||s.playerTook||!s.arch.some(a=>a.ai.entry&&!a.you.entry))throw Error('No unrecorded borrowed-access acquisition is available.');
+ if(s.active==='ai'&&!s.exploreDone)throw Error('Resolve the rival acquisition first.');
+ s.youPrestige--;s.aiPrestige++;s.youBorrowed=true;
+ if(s.active==='ai'){s.aiPrestige++;s.playerTook=true; }
 }
 function draw(s,random=Math.random){
  if(s.current!==null)throw Error('Current instruction has not been resolved.');
@@ -92,7 +125,7 @@ function applyInvestment(s,plan){
  const remaining=(s.investmentCards||[]).slice();
  for(const c of plan.cards){if(!remaining[c.i]||remaining[c.i].region!==c.region||remaining[c.i].value!==c.value)throw Error('Payment cards changed; recalculate.');}
  for(const i of plan.cards.map(c=>c.i).sort((a,b)=>b-a))remaining.splice(i,1);
- s.investmentCards=remaining;s.aiPrestige-=plan.prestige;s.aiHand-=plan.cards.length;
+ s.investmentCards=remaining;s.aiPrestige-=plan.prestige;s.aiHand-=plan.cards.length;if(s.mode==='advanced')countChange(s,'aiPool',plan.cards.length);
  return plan;
 }
 function expertPlan(s,offers){
@@ -136,11 +169,12 @@ function buyFromPool(s,from,value,cards,covered){
  if(s.active!=='ai'||s.mode!=='advanced'||s.phase!=='pool')throw Error('No Common Pool transaction available.');
  if(!['you','ai'].includes(from))throw Error('Choose a Common Pool.');
  if(!Number.isInteger(value)||value<1||value>5||!Number.isInteger(cards)||cards<0||!Number.isInteger(covered)||covered<0||cards>s.aiHand||(!cards&&covered)||cards&&(covered<cards||covered>cards*5))throw Error('Check the number and value of payment cards.');
+ if(from==='ai'&&Number.isInteger(s.aiPool)&&s.aiPool<1)throw Error('The rival Common Pool is empty.');
  if(from==='ai'&&covered<value)throw Error('Own pool exchange must cover value with reserve objects.');
  const fee=from==='you'?1:0,extra=Math.max(0,value-covered),cost=fee+extra;
  if(s.aiPrestige<cost)throw Error('Not enough Prestige for this transaction.');
  const number=(s.poolPurchaseCount??(s.logs||[]).filter(x=>x.startsWith('R'+s.round+' · Common Pool purchase value ')).length)+1;
- s.aiHand-=cards;s.aiPrestige-=cost;if(from==='you')s.youPrestige+=cost;
+ s.aiHand-=cards;s.aiPrestige-=cost;if(from==='you')s.youPrestige+=cost;else countChange(s,'aiPool',cards-1);countChange(s,'aiMuseum',1);
  s.aiScore+=value;if(value===5)s.aiPrestige++;
  s.poolPurchaseCount=number;s.lastPoolReceipt={number,from,value,cards,covered,fee,extra,cost};
  return s.lastPoolReceipt;
@@ -155,6 +189,6 @@ function marketEligibility(r,civ,domain,members){
 function marketCost(value,position,modifier=0){return Math.max(0,Number(value)-Math.floor(Number(position)/2)+Number(modifier))}
 function marketPenalty(favours,exhibited,discarded){return favours+exhibited+discarded.length<4?0:favours+exhibited+discarded.reduce((a,b)=>a+Number(b),0)}
 function validateDeck(s){let ids=[...s.deck,...s.discard,...(s.current===null?[]:[s.current])];return ids.length===s.included.length&&new Set(ids).size===ids.length&&s.included.every(x=>ids.includes(x))}
-const engine={regions,domains,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,archTarget,investmentPlan,investmentReserve,applyInvestment,expertPlan,proposeDeploy,placeAgent,archBonus,buyFromPool,marketEligibility,marketCost,marketPenalty,validateDeck};
+const engine={regions,domains,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,archTarget,investmentPlan,investmentReserve,applyInvestment,expertPlan,proposeDeploy,placeAgent,archBonus,buyFromPool,marketEligibility,marketCost,marketPenalty,validateDeck,countChange,moveObjects,playerPoolPurchase,playerBorrow};
 if(typeof module!=='undefined')module.exports=engine;else root.Engine=engine;
 })(typeof globalThis!=='undefined'?globalThis:this);
