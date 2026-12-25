@@ -78,3 +78,6 @@ dialog::backdrop{background:#14232fa6}
 .expedition-unavailable{font-size:12px}
 .expedition-summary{line-height:1.4;margin-bottom:5px}
 .regioncols>div{min-width:0}
+
+.app-update{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:5px}
+.app-update button{font-size:12px;padding:5px 10px;color:var(--muted);min-height:44px}

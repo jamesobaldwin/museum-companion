@@ -212,4 +212,22 @@ document.addEventListener('click',e=>{let b=e.target.closest('button[data-action
  }catch(err){message=err.message;alert(message)}
 });
 render();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+// Explicit refresh preserves the same origin and local game save. No storage clearing.
+let appRegistration=null;
+function updateStatus(t){const el=$('updateStatus');if(el)el.textContent=t;}
+if($('updateBtn'))$('updateBtn').onclick=()=>{
+ save();const url=new URL(window.location.href);url.searchParams.set('refresh',Date.now().toString());window.location.replace(url.href);
+};
+if('serviceWorker' in navigator){
+ let hadController=!!navigator.serviceWorker.controller;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{
+  if(hadController)updateStatus('Update ready. Tap Refresh app.');
+  hadController=true;
+ });
+ navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
+  appRegistration=reg;
+  reg.update().catch(()=>{});
+ }).catch(()=>{});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&appRegistration)appRegistration.update().catch(()=>{});});
+}
+

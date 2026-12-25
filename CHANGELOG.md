@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.2 — 2026-12-25
+
+- Revalidate the launch page online and use a versioned, consistent offline bundle.
+- Bypass stale HTTP caches during service-worker installation; version HTML asset URLs; request service-worker update checks on launch/foreground.
+- Add **Refresh app** with a cache-busting URL and update-ready status, without clearing the saved game or forcing a reload mid-turn.
+
 ## v0.3.1 — 2026-12-25
 
 - Record a human archaeologist directly in the current continent cell, without a separate placement form.

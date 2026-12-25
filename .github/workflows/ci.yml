@@ -15,4 +15,5 @@ jobs:
           node-version: '22'
       - run: node tests/engine-test.cjs
       - run: node tests/ui-flow-test.cjs
+      - run: node tests/sw-test.cjs
       - run: node --check docs/sw.js
