@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.0 — 2026-12-25
+
+- Optional strategic rival: commit to useful expedition networks, save toward higher tiers, and expand based on actual acquisition demand.
+- Investment payment planner uses expendable reserve objects and unreserved Prestige; retains two objects for regular exhibits; shows payment receipts.
+- Recruit at most one matching priority Expert per rival turn, with an affordability and priority check.
+- Relevant Black Market purchases are additional exhibitions in strategic mode, including on zero-exhibition instructions.
+- Preserve official baseline, original expansion variant, and saved-session behavior. Added regression tests.
+
 ## v0.1.4 — 2026-12-25
 
 - Persistent Common Pool purchase confirmation showing purchase number, source, scoring, payment cards and Prestige transfers.

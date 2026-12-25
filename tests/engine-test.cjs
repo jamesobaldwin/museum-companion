@@ -40,3 +40,24 @@ const own=E.buyFromPool(trade,'ai',2,1,2);assert.equal(own.number,2);assert.equa
 delete trade.poolPurchaseCount;trade.logs=['R1 · Common Pool purchase value 5','R1 · Common Pool purchase value 2'];trade.aiPrestige=4;
 assert.equal(E.buyFromPool(trade,'you',3,0,0).number,3);assert.equal(trade.youPrestige,6);assert.equal(trade.aiPrestige,0);
 console.log('Passed Common Pool payment, Prestige transfer, Masterpiece and old-save accounting.');
+
+// Strategic mode commits to the home network, not the cheapest legal entry.
+let smart=E.newGame({mode:'advanced',arch:true,market:true,enhanced:true,rival:4,difficulty:'standard',home:3});
+smart.aiPrestige=2;assert.deepEqual(E.archTarget(smart),{region:2,slot:'prestige',cost:4});assert.equal(E.proposeDeploy(smart),null);
+assert.equal(E.investmentReserve(smart),2);
+smart.aiHand=5;smart.investmentCards=[{region:1,value:2},{region:3,value:2}];
+let planned=E.proposeDeploy(smart);assert.equal(planned.payment.prestige,0);assert.equal(planned.payment.cards.length,2);
+E.placeAgent(smart,2,'prestige');assert.equal(smart.aiPrestige,2);assert.equal(smart.aiHand,3);assert.equal(smart.arch[2].ai.mid,'prestige');
+smart.deployDone=false;smart.aiPrestige=5;assert.equal(E.archTarget(smart).slot,'cash');assert.equal(E.proposeDeploy(smart),null);
+smart.aiPrestige=6;E.placeAgent(smart,2,'cash');assert.equal(smart.aiPrestige,3);assert.equal(E.archBonus(smart,'ai'),15);
+smart.deployDone=false;assert.equal(E.archTarget(smart),null);smart.regionPicks[3]=1;assert.equal(E.archTarget(smart),null);
+smart.regionPicks[3]=2;assert.deepEqual(E.archTarget(smart),{region:3,slot:'entry',cost:2});E.placeAgent(smart,3,'entry');assert.equal(E.tokensUsed(smart,'ai'),5);
+smart.deployDone=false;smart.youScore=36;smart.aiPrestige=10;E.placeAgent(smart,3,'prestige');smart.deployDone=false;assert.equal(E.archTarget(smart).slot,'vp');
+E.placeAgent(smart,3,'vp');assert.equal(E.archBonus(smart,'ai'),34);assert.equal(E.tokensUsed(smart,'ai'),8);smart.regionPicks[0]=5;assert.equal(E.archTarget(smart),null);
+let contested=E.newGame({mode:'advanced',arch:true,enhanced:true,rival:4,difficulty:'standard',home:2});contested.arch[2].you.mid='prestige';contested.aiPrestige=10;assert.equal(E.archTarget(contested).slot,'access');contested.headline='no-deploy';assert.equal(E.proposeDeploy(contested),null);
+let pay=E.newGame({mode:'advanced',enhanced:true,rival:4,difficulty:'standard'});
+pay.aiHand=4;pay.aiPrestige=3;pay.investmentCards=[{region:1,value:1},{region:3,value:2},{region:0,value:5}];
+assert.equal(E.investmentPlan(pay,6,3).prestige,0);assert.deepEqual(E.investmentPlan(pay,6,3).cards.map(x=>x.value),[1,5]);
+pay.aiHand=2;assert.equal(E.investmentPlan(pay,4),null);assert.equal(E.investmentPlan(pay,3).cards.length,0);
+pay.aiHand=4;assert.equal(E.expertPlan(pay,[{category:'Agriculture',cost:2},{category:'Phoenician',cost:4},{category:'Culture',cost:1}]).category,'Phoenician');
+console.log('Passed strategic network commitment, saving, specialization, expansion demand, token limits, payment optimization and Expert ranking.');

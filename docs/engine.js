@@ -26,7 +26,7 @@ function newGame(options,random=Math.random){
  const included=makeDeck(options.difficulty);
  const arch=regions.map(()=>({ai:{entry:false,mid:null,final:null,order:0},you:{entry:false,mid:null,final:null,order:0}}));
  if(options.arch){arch[rivals[rival].region].ai.entry=true;arch[Number(options.home)||0].you.entry=true;}
- return {schema:1,mode:options.mode,difficulty:options.difficulty,archEnabled:!!options.arch,marketEnabled:!!options.market,rival,included,deck:shuffle(included,random),discard:[],current:null,round:1,active:'you',phase:'explore',aiScore:0,youScore:0,aiPrestige:0,youPrestige:0,aiHand:4,exhibited:0,lastExhibitReceipt:null,lastPoolReceipt:null,poolPurchaseCount:0,marketReceipt:null,marketBought:false,deployDone:false,arch,headline:'none',marketClosed:false,marketModifier:0,history:[],logs:[],aiMarketExhibited:0,aiMarketDiscarded:[],aiMarketFavours:0,finished:false,finalRound:null};
+ return {schema:1,mode:options.mode,difficulty:options.difficulty,enhanced:!!options.enhanced,regionPicks:[0,0,0,0],investmentCards:[],aiExperts:[],archEnabled:!!options.arch,marketEnabled:!!options.market,rival,included,deck:shuffle(included,random),discard:[],current:null,round:1,active:'you',phase:'explore',aiScore:0,youScore:0,aiPrestige:0,youPrestige:0,aiHand:4,exhibited:0,lastExhibitReceipt:null,lastPoolReceipt:null,poolPurchaseCount:0,marketReceipt:null,marketBought:false,deployDone:false,arch,headline:'none',marketClosed:false,marketModifier:0,history:[],logs:[],aiMarketExhibited:0,aiMarketDiscarded:[],aiMarketFavours:0,finished:false,finalRound:null};
 }
 function draw(s,random=Math.random){
  if(s.current!==null)throw Error('Current instruction has not been resolved.');
@@ -51,7 +51,58 @@ function legalDeploy(s,region,slot,who='ai'){
  return false
 }
 function deployPrice(s,slot){return (slot==='entry'?2:['favour','prestige','access'].includes(slot)?4:6)+(s.headline==='extra-cost'?1:0)}
+// Experimental strategic plan: do not choose a cheap entry just because it is affordable.
+function archTarget(s){
+ if(!s.archEnabled)return null;
+ const home=rivals[s.rival].region,used=tokensUsed(s,'ai');
+ const live={...s,headline:'none'};
+ function target(i){
+  const a=s.arch[i].ai,need=a.final?0:a.mid?2:a.entry?3:4;
+  if(!need||used+need>10)return null;
+  const order=!a.entry?['entry']:!a.mid?['prestige','access']:Math.max(s.youScore,s.aiScore)>=35?['vp','cash']:['cash','vp'];
+  const slot=order.find(k=>legalDeploy(live,i,k));return slot?{region:i,slot,cost:deployPrice(s,slot)}:null;
+ }
+ const main=target(home);if(main)return main;
+ const picks=s.regionPicks||[0,0,0,0];
+ // Only commit elsewhere after actual demand, or finish an already-open network.
+ const others=regions.map((_,i)=>i).filter(i=>i!==home&&(picks[i]>=2||s.arch[i].ai.entry))
+  .sort((a,b)=>Number(!!s.arch[b].ai.mid)-Number(!!s.arch[a].ai.mid)||Number(s.arch[b].ai.entry)-Number(s.arch[a].ai.entry)||picks[b]-picks[a]||a-b);
+ for(const i of others){const t=target(i);if(t)return t;}
+ return null;
+}
+// Payment candidates are user-reported unprotected physical reserve cards. Retain
+// at least two objects for the forthcoming regular exhibition. Find a feasible
+// subset before spending Prestige; then minimize overpayment and card count.
+function investmentPlan(s,cost,reserve=0){
+ if(!Number.isInteger(cost)||cost<0)return null;
+ const cards=(s.investmentCards||[]).map((c,i)=>({...c,i})).sort((a,b)=>rivals[s.rival].discard.indexOf(a.region)-rivals[s.rival].discard.indexOf(b.region)||a.value-b.value||a.i-b.i);
+ const max=Math.max(0,Math.min(s.aiHand-2,cards.length)),cash=Math.max(0,s.aiPrestige-reserve),dp=Array.from({length:max+1},()=>new Map());
+ dp[0].set(0,[]);
+ for(const c of cards){for(let n=max;n>0;n--)for(const [sum,chosen] of dp[n-1]){const total=sum+c.value;if(total<=cost+4&&!dp[n].has(total))dp[n].set(total,[...chosen,c]);}}
+ const plans=[];for(const m of dp)for(const [total,chosen] of m){const prestige=Math.max(0,cost-total);if(prestige<=cash)plans.push({cost,prestige,cards:chosen,overpay:Math.max(0,total-cost)});}
+ return plans.sort((a,b)=>a.prestige-b.prestige||a.overpay-b.overpay||a.cards.length-b.cards.length)[0]||null;
+}
+function investmentReserve(s){
+ const t=archTarget(s);
+ // Do not promise the same payment cards to two investments.
+ return s.enhanced&&t?Math.min(s.aiPrestige,t.cost):0;
+}
+function applyInvestment(s,plan){
+ if(!plan||plan.prestige>s.aiPrestige||plan.cards.length>s.aiHand)throw Error('Investment is not affordable.');
+ const remaining=(s.investmentCards||[]).slice();
+ for(const c of plan.cards){if(!remaining[c.i]||remaining[c.i].region!==c.region||remaining[c.i].value!==c.value)throw Error('Payment cards changed; recalculate.');}
+ for(const i of plan.cards.map(c=>c.i).sort((a,b)=>b-a))remaining.splice(i,1);
+ s.investmentCards=remaining;s.aiPrestige-=plan.prestige;s.aiHand-=plan.cards.length;
+ return plan;
+}
+function expertPlan(s,offers){
+ const goals=[rivals[s.rival].name,rivals[s.rival].d1,rivals[s.rival].d2];
+ return offers.map((o,i)=>({...o,i,rank:goals.indexOf(o.category),payment:investmentPlan(s,o.cost,investmentReserve(s))}))
+  .filter(o=>o.rank!==-1&&o.payment).sort((a,b)=>a.rank-b.rank||a.cost-b.cost||a.i-b.i)[0]||null;
+}
 function proposeDeploy(s){
+ if(s.enhanced){if(s.deployDone||s.headline==='no-deploy')return null;const t=archTarget(s),payment=t&&investmentPlan(s,t.cost);return payment?{...t,payment}:null;}
+
  if(!s.archEnabled||s.deployDone||s.headline==='no-deploy')return null;
  const home=rivals[s.rival].region;const order=[home,...regions.map((_,i)=>i).filter(i=>i!==home)];
  const potential=[];
@@ -68,7 +119,10 @@ function placeAgent(s,region,slot,who='ai'){
  if(!legalDeploy(s,region,slot,who))throw Error('That deployment is not legal.');
  let a=s.arch[region][who],b=s.arch[region][who==='ai'?'you':'ai'];
  if(who==='ai'){
-  const cost=deployPrice(s,slot);if(s.aiPrestige<cost)throw Error('Not enough Prestige.');s.aiPrestige-=cost;s.deployDone=true;
+  const cost=deployPrice(s,slot);
+  if(s.enhanced){const t=proposeDeploy(s);if(!t||t.region!==region||t.slot!==slot)throw Error('Follow the planned affordable expedition.');applyInvestment(s,t.payment);}
+  else {if(s.aiPrestige<cost)throw Error('Not enough Prestige.');s.aiPrestige-=cost;}
+  s.deployDone=true;
  }
  if(slot==='entry')a.entry=true;
  else if(['favour','prestige','access'].includes(slot))a.mid=slot;
@@ -101,6 +155,6 @@ function marketEligibility(r,civ,domain,members){
 function marketCost(value,position,modifier=0){return Math.max(0,Number(value)-Math.floor(Number(position)/2)+Number(modifier))}
 function marketPenalty(favours,exhibited,discarded){return favours+exhibited+discarded.length<4?0:favours+exhibited+discarded.reduce((a,b)=>a+Number(b),0)}
 function validateDeck(s){let ids=[...s.deck,...s.discard,...(s.current===null?[]:[s.current])];return ids.length===s.included.length&&new Set(ids).size===ids.length&&s.included.every(x=>ids.includes(x))}
-const engine={regions,domains,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,proposeDeploy,placeAgent,archBonus,buyFromPool,marketEligibility,marketCost,marketPenalty,validateDeck};
+const engine={regions,domains,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,archTarget,investmentPlan,investmentReserve,applyInvestment,expertPlan,proposeDeploy,placeAgent,archBonus,buyFromPool,marketEligibility,marketCost,marketPenalty,validateDeck};
 if(typeof module!=='undefined')module.exports=engine;else root.Engine=engine;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -84,3 +84,14 @@ assert.match(ids.app.innerHTML,/Common Pool purchase 2 recorded/);assert.match(i
 assert.equal(state().youPrestige,youBefore+2);click('undo');assert.match(ids.app.innerHTML,/Common Pool purchase 1 recorded/);assert.equal(state().lastPoolReceipt.number,1);
 click('undo');assert.doesNotMatch(ids.app.innerHTML,/Common Pool purchase 1 recorded/);assert.equal(state().youPrestige,youBefore);assert.equal(state().aiPrestige,4);
 console.log('Passed Common Pool receipt, persistence, transfers and undo checks.');
+
+// Strategic mode is opt-in; Experts precede the market, which may exhibit even on a zero card.
+startRival('advanced',true,true);let enhanced=state();enhanced.enhanced=true;enhanced.aiPrestige=2;enhanced.aiHand=6;enhanced.regionPicks=[0,2,0,0];const zero=rig(0,0);click('next');assert.equal(state().phase,'deploy');assert.match(ids.app.innerHTML,/Saving for this placement/);
+for(let i=0;i<4;i++)set('inv'+i,i===2?'4, 5':'');click('investment-save');assert.match(ids.app.innerHTML,/Deploy and record payment/);
+click('deploy',{region:1,slot:'prestige'});assert.equal(state().phase,'experts');assert.equal(state().aiPrestige,2);assert.equal(state().aiHand,5);assert.equal(state().investmentCards.length,1);
+for(let i=0;i<3;i++){set('expertCat'+i,i===0?'Roman':'None');set('expertCost'+i,2);}
+click('expert-plan');assert.match(ids.app.innerHTML,/Recruit Expert 1: Roman/);click('expert-buy');assert.equal(state().phase,'market');assert.equal(state().aiHand,4);assert.equal(state().aiPrestige,2);assert.equal(state().aiExperts[0].category,'Roman');assert.match(ids.app.innerHTML,/Expert recruited/);
+for(let i=0;i<4;i++)set('inv'+i,i===2?'3':'');click('investment-save');selectMarket();assert.equal(state().phase,'exhibit');assert.equal(state().current,zero);assert.equal(state().exhibited,0);assert.equal(state().aiMarketExhibited,1);assert.equal(state().aiScore,3);assert.equal(state().aiPrestige,2);assert.equal(state().aiHand,3);assert.match(ids.app.innerHTML,/Extra exhibition; regular allowance unchanged/);
+assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.aiExperts.length,1);
+click('undo');assert.equal(state().phase,'market');assert.equal(state().aiHand,4);assert.equal(state().aiMarketExhibited,0);selectMarket();finishRival();
+console.log('Passed strategic expedition funding, Expert evaluation and purchase, zero-action extra market exhibit, persistence and undo.');
