@@ -318,12 +318,13 @@ console.log('Passed expert-first discount applied to the same turn’s expeditio
  E.beginInventory(state());E.finishInventory(state());rig(0,0);rigPriority(4);click('next');assert.equal(state().phase,'market');
  function candidate(category='dom:Warfare',value=5,position=0){set('marketVal',value);set('marketPosition',position);set('marketCategory',category);}
  candidate();assert.throws(()=>click('buy-market'),/Evaluate the changed market object first/);
- click('market-plan');assert.match(ids.app.innerHTML,/Skip this object/);assert.match(ids.app.innerHTML,/Preserve the expedition strategy/);assert.equal(state().aiPrestige,6);assert.equal(state().aiMuseum,0);assert.equal(state().marketBought,false);
+ click('market-plan');assert.match(ids.app.innerHTML,/role="status"><strong>Skip<\/strong><\/div>/);assert.doesNotMatch(ids.app.innerHTML,/Preserve the expedition strategy|Strategic score/);assert.equal(state().aiPrestige,6);assert.equal(state().aiMuseum,0);assert.equal(state().marketBought,false);
  E.addObject(state(),'aiMuseum',{civ:'Japanese',domain:'Warfare',value:2});E.addObject(state(),'aiMuseum',{civ:'Greek',domain:'Warfare',value:2});
- candidate();click('market-plan');assert.match(ids.app.innerHTML,/Recommended purchase/);assert.match(ids.app.innerHTML,/\+5 collection VP · \+5 Rival bonus/);
+ candidate();click('market-plan');assert.match(ids.app.innerHTML,/role="status"><strong>Purchase<\/strong><p><strong>Payment:<\/strong> 5 Prestige/);assert.doesNotMatch(ids.app.innerHTML,/Strategic score|collection VP|expedition risk/);
  assert.equal(state().aiPrestige,6);candidate('dom:Warfare',4);assert.throws(()=>click('buy-market'),/Evaluate the changed market object first/);candidate();
  click('buy-market');assert.equal(state().phase,'deploy');assert.equal(state().aiPrestige,2);assert.equal(state().aiScore,5);assert.equal(state().aiMuseum,3);assert.equal(state().aiMarketExhibited,1);assert.match(ids.app.innerHTML,/Black Market purchase recorded/);
  assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.marketReceipt.collectionVP,5);
- click('undo');assert.equal(state().phase,'market');assert.equal(state().aiPrestige,6);assert.equal(state().aiMuseum,2);assert.match(ids.app.innerHTML,/Recommended purchase/);
- console.log('Passed market evaluation, reason, stale offer rejection, confirmation, saved receipt and undo.');
+ click('undo');assert.equal(state().phase,'market');assert.equal(state().aiPrestige,6);assert.equal(state().aiMuseum,2);assert.match(ids.app.innerHTML,/role="status"><strong>Purchase<\/strong>/);
+ const mixed=vm.runInContext("marketPaymentText({cards:[{id:1,civ:'Mayan',domain:'Culture',value:3}],prestige:2})",context);assert.equal(mixed,'Mayan · Culture · 3 + 2 Prestige');assert.equal(vm.runInContext("marketPaymentText({cards:[],prestige:0})",context),'Free');
+ console.log('Passed concise market decision, exact payment, stale offer rejection, confirmation, saved receipt and undo.');
 }

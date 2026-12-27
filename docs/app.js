@@ -268,26 +268,24 @@ function marketOfferInput(){
  return {value,position,civ,domain};
 }
 function marketOfferCurrent(){try{return JSON.stringify(marketOfferInput())===JSON.stringify(s.marketOffer);}catch{return false;}}
-function marketScoreText(n){return n>0?'+'+n:String(n);}
+function marketPaymentText(p){
+ const parts=p.cards.map(c=>c.id!=null?E.cardLabel(c):E.regions[c.region]+' value '+c.value);
+ if(p.prestige)parts.push(p.prestige+' Prestige');
+ return parts.join(' + ')||'Free';
+}
 function marketEvaluationView(e){
  if(!e)return '';
- const formatTurn=p=>p?.turn===0?'this turn':p?'in '+p.turn+' rival turn'+(p.turn===1?'':'s'):'outside the forecast';
- const forecast=e.first?'Next expedition: '+E.regions[e.first.region]+' · '+slotLabel(e.first.slot)+' ('+formatTurn(e.first)+')'+(e.afterPlacement?' → '+formatTurn(e.afterPlacement):' → outside the forecast'):'No planned expedition within the forecast.';
- return '<div id="marketEvaluationResult" class="callout '+(e.buy?'':'warn')+'" role="status"><strong>'+(e.buy?'✓ Recommended purchase':'Skip this object')+'</strong><p>'+esc(e.explanation)+'</p>'+
- (e.payment?'<p><strong>Payment: </strong>'+esc(paymentText(e.payment))+'</p>'+
- '<p>+'+e.value+' exhibition VP · '+marketScoreText(e.cashGain)+' Prestige reward · '+marketScoreText(e.collectionVP)+' collection VP · '+marketScoreText(e.priorityVP)+' Rival bonus · '+marketScoreText(-e.penaltyDelta)+' reputation VP.</p>'+
- '<p class="small">Spend '+e.payment.prestige+' Prestige · estimated card opportunity cost '+e.cardCost+' · collection growth potential '+e.growth+' · expedition risk '+e.deploymentRisk+'.</p>'+
- '<p class="small">'+esc(forecast)+(e.lostNetworkVP?' Projected network VP at risk: '+e.lostNetworkVP+'.':'')+'</p>'+
- '<p><strong>Strategic score '+marketScoreText(e.score)+'</strong> · purchase threshold '+e.threshold+' (heuristic, not literal VP).</p>':'')+
- (e.buy?primary('Purchase and record','buy-market','id="marketBuy"'):'')+'</div><p id="marketEvaluationChanged" class="small" hidden>Object details changed. Evaluate again before buying.</p>';
+ return '<div id="marketEvaluationResult" class="callout '+(e.buy?'':'warn')+'" role="status"><strong>'+(e.buy?'Purchase':'Skip')+'</strong>'+
+ (e.buy?'<p><strong>Payment:</strong> '+esc(marketPaymentText(e.payment))+'</p>'+primary('Purchase and record','buy-market','id="marketBuy"'):'')+
+ '</div><p id="marketEvaluationChanged" class="small" hidden>Evaluate again.</p>';
 }
 function strategicMarketPhase(){
  const o=s.marketOffer,category=o?(o.civ!=='None'?'civ:'+o.civ:'dom:'+o.domain):'None',e=o?E.marketEvaluation(s,o):null;
- return '<h2>Black Market purchase</h2>'+investmentReceipts()+reservationText()+paymentHelp()+
- '<p class="small">Enter an object on the market, then evaluate its fit with the Rival’s collection and expedition plan. One extra exhibition maximum.</p><div class="fields">'+
+ return '<h2>Black Market purchase</h2>'+investmentReceipts()+
+ '<p class="small">Enter an object, then evaluate.</p><div class="fields">'+
  select('marketPosition',opt([0,1,2,3,4,5].map(i=>[i,'Space '+(i+1)+' · '+(i<2?'full price':'−'+Math.floor(i/2))]),o?.position??0),'Market position (new → old)')+
  number('marketVal',o?.value??3,'Object printed value',1,5)+select('marketCategory',opt([['None','Select category'],...civs.map(v=>['civ:'+v,v+' civilization']),...E.domains.map(v=>['dom:'+v,v+' domain'])],category),'Printed category')+
- '</div><p class="small" id="pricePreview"></p><p id="marketEligible" class="small"></p>'+btn('Evaluate object','market-plan')+
+ '</div><p class="small" id="pricePreview"></p>'+btn('Evaluate object','market-plan')+
  marketEvaluationView(e)+'<div class="toolbar">'+btn('Skip market','next','id="marketSkip" '+(e?.buy?'disabled':''))+'</div>';
 }
 function marketPhase(){
@@ -367,7 +365,7 @@ function render(){
  }
  app.innerHTML=(screen==='rules'?rulesView():screen==='setup'||!s?setupView():(s.finished?finalView():gameView())+modalView());if(s&&screen==='game')restoreDraft();save();if($('marketPosition'))updatePrice();updatePoolPrice();const d=$('activeDialog');if(d&&typeof d.showModal==='function'){d.showModal();d.addEventListener('cancel',e=>{e.preventDefault();closePanel()});d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closePanel();}});}}
 function updatePrice(){
- if($('pricePreview'))$('pricePreview').textContent='Price: '+E.rivalMarketCost(s,$('marketVal').value,$('marketPosition').value)+' total cost · '+(s.enhanced&&s.inventory?'Evaluate to select payment and compare strategy.':s.enhanced?'Payment: '+paymentText(E.purchasePlan(s,E.rivalMarketCost(s,$('marketVal').value,$('marketPosition').value))):'Available Prestige: '+s.aiPrestige);
+ if($('pricePreview')){const cost=E.rivalMarketCost(s,$('marketVal').value,$('marketPosition').value);$('pricePreview').textContent='Price: '+cost+(s.enhanced&&s.inventory?'':' total cost · '+(s.enhanced?'Payment: '+paymentText(E.purchasePlan(s,cost)):'Available Prestige: '+s.aiPrestige));}
  if($('marketEligible')){
   const r=E.rivals[s.rival],{civ,domain}=marketCategory(),members=s.inventory?E.collectionSize(s,civ==='None'?domain:civ):Number($('marketMembers').value);
   const reason=E.marketEligibility(r,civ,domain,members);

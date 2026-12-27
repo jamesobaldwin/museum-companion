@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.6 — 2026-12-27
+
+- Simplify evaluated Black Market decisions to “Purchase” with exact payment and a recording button, or “Skip.” Remove score, forecast and valuation breakdown from the play screen. Decision logic remains unchanged.
+
 ## v0.6.5 — 2026-12-27
 
 - Strategic inventory mode now evaluates a selected Black Market candidate before purchase. Compare feasible payment mixes and collection/priority gains, card opportunity cost, Prestige, reputation and expedition forecast; show buy/skip reasons and payment. Spending order sets the acceptance threshold rather than compelling a purchase.
