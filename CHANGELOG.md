@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.0 — 2026-12-27
+
+- Add named selection and deterministic evaluation of all eight Archaeologists and Black Market Experts in Strategic rival mode. Enter printed prices from the physical display.
+- Regional Experts require strictly positive projected VP minus cost, with a budget-sensitive forecast of legal future deployments; reject purchases that would sacrifice any projected regional placements.
+- Apply deployment discounts and Prestige rewards, market discounts and Prestige rewards, and regional Expert final VP automatically. Show recruitment reasons, receipts and recruited names; retain legacy collection Experts, local save, undo and official solo flows.
+- Add forecasting, effects, UI and scoring regression tests. Bump all offline asset versions.
+
 ## v0.3.2 — 2026-12-25
 
 - Revalidate the launch page online and use a versioned, consistent offline bundle.

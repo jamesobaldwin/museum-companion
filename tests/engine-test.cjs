@@ -79,3 +79,43 @@ console.log('Passed two-way Common Pool transfers, card counts, unusual movement
 let batch=E.newGame({mode:'advanced',rival:4,difficulty:'standard'});batch.phase='player';batch.aiPool=3;batch.youPrestige=5;
 let batchReceipt=E.playerPoolPurchase(batch,[5,2],[5]);assert.equal(batchReceipt.fee,2);assert.equal(batchReceipt.cost,4);assert.equal(batch.aiPool,2);assert.equal(batch.youScore,7);assert.equal(batch.youPrestige,2);assert.equal(batch.aiPrestige,4);
 console.log('Passed bundled human Common Pool payment and per-object fees.');
+
+// Expansion Experts: simulate purchases before committing to future deployments.
+function regionalGame(score=10,prestige=6){
+ const g=E.newGame({mode:'advanced',enhanced:true,arch:true,market:true,rival:0,home:2,difficulty:'standard'});
+ g.aiScore=score;g.aiPrestige=prestige;g.aiHand=4;g.investmentCards=[{region:0,value:4}];g.arch[1].ai.mid='prestige';g.active='ai';g.phase='experts';
+ return g;
+}
+const ida=[{category:'arch-europe',cost:4}];
+let exp=regionalGame();const unchanged=JSON.stringify(exp);
+let candidate=E.expertPlan(exp,ida);
+assert.equal(candidate.current,2);assert.equal(candidate.planned,1);assert.equal(candidate.net,2);
+assert.equal(JSON.stringify(exp),unchanged,'Forecast must not mutate current state');
+exp=regionalGame(46);assert.equal(E.expertPlan(exp,ida),null,'Two deployments at endgame are a wash');
+exp.arch[1].ai.final='vp';exp.arch[1].ai.order=1;
+assert.equal(E.expertPlan(exp,ida).net,2,'Three deployed archaeologists already profitable');
+exp=regionalGame(42,2);
+assert.equal(E.expeditionForecast(exp).counts[1],1);
+assert.equal(E.expertPlan(exp,ida),null,'Spending the payment card would sacrifice a planned deployment');
+assert.match(E.expertEvaluation(exp,ida)[0].reason,/compromise/);
+exp=regionalGame();exp.arch[0].ai={entry:true,mid:'prestige',final:'cash',order:1};exp.arch[2].ai={entry:true,mid:'prestige',final:null,order:0};exp.arch[3].ai.entry=true;
+assert.equal(E.tokensUsed(exp,'ai'),9);assert.equal(E.expertPlan(exp,ida),null,'Cannot project a two-marker final placement');
+exp=regionalGame();exp.archEnabled=false;assert.equal(E.expertPlan(exp,ida),null);
+exp=regionalGame();exp.finalRound='ai';assert.equal(E.expertPlan(exp,ida),null);
+exp=regionalGame();exp.aiExperts=[{category:'arch-europe',cost:4}];assert.equal(E.expertPlan(exp,ida),null,'Unique Expert already recruited');
+assert.equal(E.expertBonus(exp),4);
+exp.arch[1].ai.final='cash';exp.arch[1].ai.order=1;
+assert.equal(E.expertBonus(exp),6,'Control bonus marker is not a deployment space');
+assert.equal(E.archBonus(exp,'ai'),15);
+exp=regionalGame();exp.aiExperts=[{category:'arch-discount'},{category:'arch-prestige'}];exp.aiPrestige=8;exp.investmentCards=[];
+assert.equal(E.deployPrice(exp,'cash'),5);
+exp.headline='extra-cost';assert.equal(E.deployPrice(exp,'cash'),6);
+exp.headline='rebate';assert.equal(E.proposeDeploy(exp).cost,5);E.placeAgent(exp,1,'cash');
+assert.equal(exp.aiPrestige,8-5+3+1+1,'Final cash, Headline rebate and Expert reward stack once per deployment');
+exp.aiExperts.push({category:'market-discount'},{category:'market-prestige'});
+assert.equal(E.rivalMarketCost(exp,5,4),2);assert.equal(E.rivalMarketCost(exp,1,4),0);assert.equal(E.marketExpertReward(exp),1);
+exp.enhanced=false;assert.equal(E.rivalMarketCost(exp,5,4),3);assert.equal(E.marketExpertReward(exp),0);assert.equal(E.deployPrice(exp,'cash'),6);
+exp=regionalGame();exp.archEnabled=false;exp.marketEnabled=true;exp.aiPrestige=5;
+assert.equal(E.expertPlan(exp,[{category:'Roman',cost:2},{category:'market-discount',cost:2}]).category,'market-discount');
+exp.marketEnabled=false;assert.equal(E.expertPlan(exp,[{category:'market-discount',cost:2}]),null);
+console.log('Passed expansion Expert profitability, forecast affordability, marker constraints, final round, duplicate recruitment, automatic scoring and economic effects.');

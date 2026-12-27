@@ -132,3 +132,23 @@ state().arch[1].you={entry:true,mid:'prestige',final:'vp',order:1};state().arch[
 assert.equal(E.tokensUsed(state(),'you'),10);assert.deepEqual(placementOptions(3),[]);assert.match(ids.app.innerHTML,/No legal next space/);
 assert.doesNotMatch(ids.app.innerHTML,/id="rivalDeploy/);
 console.log('Passed inline expedition menus, legal progression, occupied spaces, marker limits, persistence and undo.');
+
+// Expansion Expert display evaluation, named recruitment, automatic market effects,
+// regional scoring, and persisted state all use the existing session/undo flow.
+startRival('advanced',true,true);state().enhanced=true;state().aiPrestige=6;state().aiHand=4;state().arch[1].ai.mid='prestige';state().youScore=40;
+state().phase='experts';state().investmentCards=[{region:0,value:4}];vm.runInContext('render()',context);
+assert.match(ids.app.innerHTML,/Ida Imeskäya/);assert.match(ids.app.innerHTML,/Katrina Rakovic/);
+for(let i=0;i<3;i++){set('expertCat'+i,i===0?'arch-europe':'None');set('expertCost'+i,i===0?4:'');}
+click('expert-plan');assert.match(ids.app.innerHTML,/2 deployed \+ 1 projected in Europe = 6 VP; net \+2/);
+set('expertCost0',5);assert.throws(()=>click('expert-buy'),/Evaluate the changed display/);set('expertCost0',4);
+click('expert-buy');assert.equal(state().aiExperts[0].category,'arch-europe');assert.equal(state().phase,'market');assert.match(ids.app.innerHTML,/Expert recruited/);
+click('undo');assert.equal(state().phase,'experts');assert.equal(state().aiExperts.length,0);click('expert-buy');
+state().aiExperts.push({category:'market-discount'},{category:'market-prestige'});
+state().aiPrestige=10;state().investmentCards=[];state().youScore=46;rig(0,0);selectMarket(5);
+assert.equal(state().marketReceipt.cost,4);assert.equal(state().marketReceipt.expertPrestige,1);assert.equal(state().aiPrestige,8);
+assert.match(ids.app.innerHTML,/Gareth Mc Dubs/);assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.aiExperts.length,3);
+state().finished=true;state().arch[1].ai.final='vp';state().arch[1].ai.order=1;vm.runInContext('render()',context);
+assert.match(ids.app.innerHTML,/Regional Expert VP: 6/);
+set('collectionVP',0);set('otherVP',0);set('yourFinal',70);click('score-final');
+assert.equal(state().finalScore.total,state().aiScore+state().aiPrestige+19+6);
+console.log('Passed named Expert UI, unchanged offers validation, purchase receipt, undo, market discount and Prestige, and final scoring.');

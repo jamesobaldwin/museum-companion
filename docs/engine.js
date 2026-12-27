@@ -83,7 +83,23 @@ function legalDeploy(s,region,slot,who='ai'){
  if(['vp','cash'].includes(slot))return a.entry&&a.mid&&!a.final&&b.final!==slot&&tokensUsed(s,who)<=8;
  return false
 }
-function deployPrice(s,slot){return (slot==='entry'?2:['favour','prestige','access'].includes(slot)?4:6)+(s.headline==='extra-cost'?1:0)}
+// Expansion Expert identities are factual references; prices are supplied from the physical display.
+const expansionExperts=[
+ {id:'arch-america',name:'Johnny Turp',kind:'regional',region:0},
+ {id:'arch-europe',name:'Ida Imeskäya',kind:'regional',region:1},
+ {id:'arch-africa',name:'Léopold M’Boke',kind:'regional',region:2},
+ {id:'arch-asia',name:'Yo Ah Lee',kind:'regional',region:3},
+ {id:'arch-discount',name:'Juliana Corbula',kind:'arch-discount'},
+ {id:'arch-prestige',name:'Nathaniel Ikons',kind:'arch-prestige'},
+ {id:'market-discount',name:'Katrina Rakovic',kind:'market-discount'},
+ {id:'market-prestige',name:'Gareth Mc Dubs',kind:'market-prestige'}
+];
+function expertEnabled(s,e){return s.enhanced&&(e.kind.startsWith('market')?s.marketEnabled:s.archEnabled)}
+function hasExpert(s,id){const e=expansionExperts.find(x=>x.id===id);return !!e&&expertEnabled(s,e)&&(s.aiExperts||[]).some(x=>x.category===id)}
+function expertLabel(category){return expansionExperts.find(e=>e.id===category)?.name||category}
+function deployedCount(s,region){const a=s.arch[region].ai;return Number(a.entry)+Number(!!a.mid)+Number(!!a.final)}
+function expertBonus(s){return expansionExperts.reduce((n,e)=>n+(e.kind==='regional'&&hasExpert(s,e.id)?2*deployedCount(s,e.region):0),0)}
+function deployPrice(s,slot){return Math.max(0,(slot==='entry'?2:['favour','prestige','access'].includes(slot)?4:6)+(s.headline==='extra-cost'?1:0)-Number(hasExpert(s,'arch-discount')))}
 // Experimental strategic plan: do not choose a cheap entry just because it is affordable.
 function archTarget(s){
  if(!s.archEnabled)return null;
@@ -118,7 +134,7 @@ function investmentPlan(s,cost,reserve=0){
 function investmentReserve(s){
  const t=archTarget(s);
  // Do not promise the same payment cards to two investments.
- return s.enhanced&&t?Math.min(s.aiPrestige,t.cost):0;
+ return s.enhanced&&t&&futureRivalTurns(s)>0?Math.min(s.aiPrestige,t.cost):0;
 }
 function applyInvestment(s,plan){
  if(!plan||plan.prestige>s.aiPrestige||plan.cards.length>s.aiHand)throw Error('Investment is not affordable.');
@@ -128,10 +144,58 @@ function applyInvestment(s,plan){
  s.investmentCards=remaining;s.aiPrestige-=plan.prestige;s.aiHand-=plan.cards.length;if(s.mode==='advanced')countChange(s,'aiPool',plan.cards.length);
  return plan;
 }
+// Conservative playtest forecast, not an official rule: at most four future own
+// turns, reserving four VP of score progress and assuming two Prestige per turn.
+// Use only known expendable cards; apply real legality, marker use, payments and bonuses.
+function futureRivalTurns(s){
+ if(s.finalRound||s.finished)return 0;
+ return Math.max(0,Math.min(4,Math.ceil((50-Math.max(s.aiScore,s.youScore))/4)-1));
+}
+function expeditionForecast(s){
+ const future=futureRivalTurns(s),sim=JSON.parse(JSON.stringify(s)),placements=[];
+ if(!s.enhanced||!s.archEnabled)return {future,placements,counts:[0,0,0,0]};
+ sim.headline='none';
+ for(let turn=1;turn<=future;turn++){
+  sim.aiPrestige+=2;sim.aiScore+=4;sim.youScore+=4;sim.deployDone=false;
+  const d=proposeDeploy(sim);
+  if(!d)continue;
+  placeAgent(sim,d.region,d.slot);
+  placements.push({region:d.region,slot:d.slot,turn,cost:d.cost});
+ }
+ return {future,placements,counts:regions.map((_,i)=>placements.filter(p=>p.region===i).length)};
+}
+function expertEvaluation(s,offers){
+ const goals=[rivals[s.rival].name,rivals[s.rival].d1,rivals[s.rival].d2],base=expeditionForecast(s),early=Math.max(s.aiScore,s.youScore)<35;
+ return offers.map((o,i)=>{
+  const item={...o,i,label:expertLabel(o.category),rank:goals.indexOf(o.category),benefit:0,payment:null,reason:''};
+  const e=expansionExperts.find(x=>x.id===o.category);
+  if(!e&&item.rank===-1)return {...item,reason:'Not a priority Expert.'};
+  if(e&&(!expertEnabled(s,e)||hasExpert(s,e.id)))return {...item,reason:'Expansion inactive or Expert already recruited.'};
+  // A new discount can lower the cash reserve for the next expedition.
+  const sim=JSON.parse(JSON.stringify(s));
+  if(e){sim.aiExperts??=[];sim.aiExperts.push({category:e.id,cost:o.cost});}
+  const payment=investmentPlan(s,o.cost,investmentReserve(sim));
+  if(!payment)return {...item,reason:'Cannot afford after protecting expedition funds and two objects.'};
+  if(!e)return {...item,payment,reason:'Matches a Rival collection priority.'};
+  applyInvestment(sim,payment);
+  const forecast=expeditionForecast(sim);
+  // Do not sacrifice a planned deployment in any region for a side purchase.
+  const harmsPlan=base.counts.some((n,j)=>forecast.counts[j]<n);
+  if(e.kind==='regional'){
+   const current=deployedCount(s,e.region),planned=forecast.counts[e.region],net=2*(current+planned)-o.cost;
+   const reason=current+' deployed + '+planned+' projected in '+regions[e.region]+' = '+(2*(current+planned))+' VP; net '+(net>0?'+':'')+net+'.';
+   return {...item,current,planned,net,benefit:net,rank:early?3:-2,payment:net>0&&!harmsPlan?payment:null,reason:reason+(harmsPlan?' Purchase would compromise the expedition plan.':net<=0?' Not worth recruiting.':'')};
+  }
+  if(e.kind.startsWith('arch')){
+   const n=forecast.placements.length;
+   return {...item,rank:early?-2:3,benefit:n,payment:n>0&&!harmsPlan?payment:null,reason:n+' projected paid deployment'+(n===1?'':'s')+'; '+(n?'economy benefit.':'no remaining deployment forecast.')+(harmsPlan?' Purchase would compromise the expedition plan.':'')};
+  }
+  const opportunities=forecast.future+Number(!s.marketClosed&&!s.marketBought);
+  return {...item,rank:early?-2:3,benefit:opportunities,payment:opportunities>0&&!harmsPlan?payment:null,reason:opportunities+' remaining possible market purchase'+(opportunities===1?'':'s')+'.'+(harmsPlan?' Purchase would compromise the expedition plan.':'')};
+ });
+}
 function expertPlan(s,offers){
- const goals=[rivals[s.rival].name,rivals[s.rival].d1,rivals[s.rival].d2];
- return offers.map((o,i)=>({...o,i,rank:goals.indexOf(o.category),payment:investmentPlan(s,o.cost,investmentReserve(s))}))
-  .filter(o=>o.rank!==-1&&o.payment).sort((a,b)=>a.rank-b.rank||a.cost-b.cost||a.i-b.i)[0]||null;
+ return expertEvaluation(s,offers).filter(o=>o.payment).sort((a,b)=>a.rank-b.rank||b.benefit-a.benefit||a.cost-b.cost||a.i-b.i)[0]||null;
 }
 function proposeDeploy(s){
  if(s.enhanced){if(s.deployDone||s.headline==='no-deploy')return null;const t=archTarget(s),payment=t&&investmentPlan(s,t.cost);return payment?{...t,payment}:null;}
@@ -161,6 +225,7 @@ function placeAgent(s,region,slot,who='ai'){
  else if(['favour','prestige','access'].includes(slot))a.mid=slot;
  else {a.final=slot;a.order=b.final?2:1;if(who==='ai'&&slot==='cash')s.aiPrestige+=3;}
  if(who==='ai'&&s.headline==='rebate')s.aiPrestige++;
+ if(who==='ai'&&hasExpert(s,'arch-prestige'))s.aiPrestige++;
 }
 function archBonus(s,who){return s.arch.reduce((n,x)=>n+(x[who].final?(x[who].order===1?15:7)+(x[who].final==='vp'?4:0):0),0)}
 // Purchases from another curator transfer both access fee and any Prestige
@@ -187,8 +252,10 @@ function marketEligibility(r,civ,domain,members){
  return Number.isInteger(members)&&members>=2?'collection':null;
 }
 function marketCost(value,position,modifier=0){return Math.max(0,Number(value)-Math.floor(Number(position)/2)+Number(modifier))}
+function rivalMarketCost(s,value,position){return marketCost(value,position,s.marketModifier-Number(hasExpert(s,'market-discount')))}
+function marketExpertReward(s){return Number(hasExpert(s,'market-prestige'))}
 function marketPenalty(favours,exhibited,discarded){return favours+exhibited+discarded.length<4?0:favours+exhibited+discarded.reduce((a,b)=>a+Number(b),0)}
 function validateDeck(s){let ids=[...s.deck,...s.discard,...(s.current===null?[]:[s.current])];return ids.length===s.included.length&&new Set(ids).size===ids.length&&s.included.every(x=>ids.includes(x))}
-const engine={regions,domains,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,archTarget,investmentPlan,investmentReserve,applyInvestment,expertPlan,proposeDeploy,placeAgent,archBonus,buyFromPool,marketEligibility,marketCost,marketPenalty,validateDeck,countChange,moveObjects,playerPoolPurchase,playerBorrow};
+const engine={regions,domains,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,archTarget,investmentPlan,investmentReserve,applyInvestment,expansionExperts,expertEnabled,expertLabel,hasExpert,expertBonus,deployedCount,expeditionForecast,futureRivalTurns,expertEvaluation,expertPlan,proposeDeploy,placeAgent,archBonus,buyFromPool,marketEligibility,marketCost,rivalMarketCost,marketExpertReward,marketPenalty,validateDeck,countChange,moveObjects,playerPoolPurchase,playerBorrow};
 if(typeof module!=='undefined')module.exports=engine;else root.Engine=engine;
 })(typeof globalThis!=='undefined'?globalThis:this);
