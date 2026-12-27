@@ -245,9 +245,17 @@ function investmentReceipts(){
  if(receipt==='experts')return explain('<strong>✓ Expert recruited</strong><p>'+esc(E.expertLabel(s.expertReceipt.category))+' · '+esc(paymentText(s.expertReceipt.payment))+' paid. '+esc(expertPriceText(s.expertReceipt.printedCost==null?{printedCost:s.expertReceipt.cost,cost:s.expertReceipt.cost}:s.expertReceipt))+'Place the Expert and refill the display.</p>');
  return '';
 }
-function deployPhase(){let d=E.proposeDeploy(s);
- if(s.enhanced){const t=E.archTarget(s);return '<h2>Strategic expedition</h2>'+investmentReceipts()+paymentHelp()+(s.headline==='no-deploy'?'<p>Headline prohibits deployments.</p>':t?'<p class="small">'+(s.inventory?'Recommended placement':'Committed target')+'</p><p><strong>'+E.regions[t.region]+' · '+slotLabel(t.slot)+'</strong> — '+t.cost+' total cost</p><p class="small">'+esc(deploymentBenefitText(E.deploymentRewards(s,t.region,t.slot),t.slot))+'</p>'+(d?'<p>Pay '+esc(paymentText(d.payment))+'</p>'+primary('Deploy and record payment','deploy','data-region="'+d.region+'" data-slot="'+d.slot+'"'):'<p>Saving for this placement.</p>'):'<p>No worthwhile deployment; retain resources.</p>')+'<div class="toolbar">'+btn(d?'Skip planned investment':'Continue','next',d?'disabled':'')+'</div>';}
-return '<h2>Expedition investment</h2>'+(d?'<h3>Suggested placement</h3><p><strong>'+E.regions[d.region]+' · '+slotLabel(d.slot)+'</strong> — '+d.cost+' Prestige</p><p class="small">'+esc(deploymentBenefitText(E.deploymentRewards(s,d.region,d.slot),d.slot))+'</p><div class="toolbar">'+primary('Deploy and pay','deploy','data-region="'+d.region+'" data-slot="'+d.slot+'"')+btn('Skip investment','next')+'</div>':'<p>No affordable preferred deployment under current restrictions.</p>'+primary('Continue','next'))}
+function deployPhase(){
+ const d=E.proposeDeploy(s);
+ const decision=d?'<div id="deploymentDecision" class="callout" role="status"><strong>Deploy</strong><p>'+esc(E.regions[d.region]+' · '+slotLabel(d.slot))+'</p><p><strong>Payment:</strong> '+esc(d.payment?marketPaymentText(d.payment):d.cost+' Prestige')+'</p>'+primary('Deploy and record','deploy','data-region="'+d.region+'" data-slot="'+d.slot+'"')+'</div>':'<div id="deploymentDecision" class="callout warn" role="status"><strong>Do not deploy</strong></div>'+primary('Continue','next');
+ return '<h2>Expedition</h2>'+decision+(d&&!s.enhanced?btn('Skip','next'):'')+(s.enhanced&&!s.inventory?paymentHelp():'')+investmentReceipts();
+}
+function deploymentHelp(){
+ const d=E.proposeDeploy(s),t=d||(s.enhanced&&!s.deployDone&&s.headline!=='no-deploy'?E.archTarget(s):null);
+ if(s.headline==='no-deploy')return '<p>The current Headline prohibits deployments.</p>';
+ if(!t)return '<p>No worthwhile deployment is available.</p>';
+ return '<p><strong>'+(!d?'Saving for: ':'Placement: ')+esc(E.regions[t.region]+' · '+slotLabel(t.slot))+'</strong> · '+t.cost+' total cost</p><p>'+esc(deploymentBenefitText(E.deploymentRewards(s,t.region,t.slot),t.slot))+'</p>'+(s.inventory?paymentHelp():'');
+}
 function slotLabel(slot){return {entry:'Entry access',favour:'Favour bonus',prestige:'Prestige bonus (+1 on own exploration)',access:'Closed-continent access',vp:'Final +4 VP',cash:'Final +3 Prestige'}[slot]||slot}
 function headlineSummary(){
  const id=E.currentHeadline(s);return E.headlineChoices(s).find(h=>h.id===id)?.short||'Select current Headline';
@@ -353,7 +361,7 @@ function phaseHelp(){const help={
  pool:'Buy objects that complete or extend useful collections. Choose payment cards before Prestige, following discard preferences. When buying from the human, the rival pays a 1-Prestige fee plus any price shortfall, transfers the payment cards to the human Common Pool, and exhibits immediately. The rival’s own-pool exchange requires reserve cards covering the whole value.',
  discard:'Choose the specified expendable objects, following the rival’s discard preference and protecting useful collections.',
  reset:'Discard Public Opinion cards occupying continent slots during the turn. Replenish the empty slots; when a new Public Opinion appears, place its token and leave it until the next reset. If using the Black Market, drop the oldest card and slide/refill. At the end of the rival turn, update the Headline and Experts as required. Check your hand limit.'
- };return '<p>'+help[s.phase]+'</p>'+btn('Full rules & sources','open-rules')}
+ };return '<p>'+help[s.phase]+'</p>'+(s.phase==='deploy'?deploymentHelp():'')+btn('Full rules & sources','open-rules')}
 function modalView(){if(!modal||!s)return '';const panels={
  you:['Your tracker',yourTracker],rival:['Rival tracker',rivalTracker],focus:['Rival priorities',rivalView],headline:['Headline',headlinePanel],expedition:['Expedition tracker',regionView],market:['Market ledger',marketView],activity:['Session & deck',activityPanel],inventory:['Rival inventory',inventoryPanel],payment:['Investment payment cards',paymentPanel],movement:['Rival card movement',movementPanel],'your-pool':['Buy from rival Common Pool',yourPoolPanel],help:['Phase guidance',phaseHelp],exhibit:['Exhibit object',()=>number('exhibitVal',3,'Printed value',1,5)+primary('Record exhibition','exhibit')]
  };if(!panels[modal])return '';const [title,content]=panels[modal];return '<dialog id="activeDialog" aria-labelledby="modalTitle"><div class="dialog-head"><h2 id="modalTitle">'+title+'</h2>'+btn('Close','close-panel','','close-dialog')+'</div><div class="dialog-body">'+(message?'<p class="error">'+esc(message)+'</p>':'')+content()+'</div></dialog>'}

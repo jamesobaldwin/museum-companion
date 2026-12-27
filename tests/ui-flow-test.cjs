@@ -92,8 +92,8 @@ click('undo');assert.doesNotMatch(ids.app.innerHTML,/Common Pool purchase 1 reco
 console.log('Passed Common Pool receipt, persistence, transfers and undo checks.');
 
 // Strategic mode is opt-in; Experts precede the market, which may exhibit even on a zero card.
-startRival('advanced',true,true);let enhanced=state();enhanced.enhanced=true;enhanced.aiPrestige=2;enhanced.aiHand=6;enhanced.regionPicks=[0,2,0,0];const zero=rig(0,0);rigPriority(0);click('next');assert.equal(state().phase,'deploy');assert.equal(state().current,zero);assert.match(ids.app.innerHTML,/Saving for this placement/);
-for(let i=0;i<4;i++)set('inv'+i,i===2?'4, 5':'');click('investment-save');assert.match(ids.app.innerHTML,/Deploy and record payment/);
+startRival('advanced',true,true);let enhanced=state();enhanced.enhanced=true;enhanced.aiPrestige=2;enhanced.aiHand=6;enhanced.regionPicks=[0,2,0,0];const zero=rig(0,0);rigPriority(0);click('next');assert.equal(state().phase,'deploy');assert.equal(state().current,zero);assert.match(ids.app.innerHTML,/role="status"><strong>Do not deploy<\/strong>/);
+for(let i=0;i<4;i++)set('inv'+i,i===2?'4, 5':'');click('investment-save');assert.match(ids.app.innerHTML,/Deploy and record/);
 click('deploy',{region:1,slot:'prestige'});assert.equal(state().phase,'experts');assert.equal(state().aiPrestige,2);assert.equal(state().aiHand,5);assert.equal(state().investmentCards.length,1);
 for(let i=0;i<3;i++){set('expertCat'+i,i===0?'Roman':'None');set('expertCost'+i,2);}
 click('expert-plan');assert.match(ids.app.innerHTML,/Recruit Expert 1: Roman/);click('expert-buy');assert.equal(state().phase,'market');assert.equal(state().aiHand,4);assert.equal(state().aiPrestige,2);assert.equal(state().aiExperts[0].category,'Roman');assert.match(ids.app.innerHTML,/Expert recruited/);
@@ -185,7 +185,7 @@ startRival('advanced',true,true);state().enhanced=true;state().aiPrestige=4;stat
 const marketFirstAction=rig(0,0);rigPriority(4);click('next');assert.equal(state().phase,'market');
 assert.equal(E.investmentReserve(state()),0);
 selectMarket(5);assert.equal(state().phase,'deploy');assert.equal(state().aiPrestige,2);assert.equal(state().aiHand,4);assert.equal(state().marketBought,true);
-assert.match(ids.app.innerHTML,/Black Market purchase recorded/);assert.match(ids.app.innerHTML,/Saving for this placement/);assert.equal(state().current,marketFirstAction);
+assert.match(ids.app.innerHTML,/Black Market purchase recorded/);assert.match(ids.app.innerHTML,/role="status"><strong>Do not deploy<\/strong>/);assert.equal(state().current,marketFirstAction);
 click('undo');assert.equal(state().phase,'market');assert.equal(state().aiPrestige,4);assert.equal(state().aiHand,5);selectMarket(5);
 click('next');assert.equal(state().phase,'experts');assert.equal(E.investmentReserve(state()),2);
 for(let i=0;i<3;i++){set('expertCat'+i,i===0?'Roman':'None');set('expertCost'+i,i===0?2:'');}
@@ -269,7 +269,7 @@ console.log('Passed expert-first discount applied to the same turn’s expeditio
 
 {
  set('enhanced','').checked=false;startRival('advanced',true,false);state().enhanced=true;state().aiPrestige=4;state().investmentCards=[];rig(2);rigPriority(0);
- click('next');assert.equal(state().phase,'deploy');assert.match(ids.app.innerHTML,/not on deployment/);
+ click('next');assert.equal(state().phase,'deploy');assert.match(ids.app.innerHTML,/role="status"><strong>Deploy<\/strong>/);assert.doesNotMatch(ids.app.innerHTML,/not on deployment/);click('panel',{panel:'help'});assert.match(ids.app.innerHTML,/not on deployment/);click('close-panel');
  click('deploy',{region:1,slot:'prestige'});assert.equal(state().aiPrestige,0);assert.match(ids.app.innerHTML,/Expedition recorded/);assert.match(ids.app.innerHTML,/not on deployment/);assert.match(ids.app.innerHTML,/Rival Prestige: 4 → 0/);
  state().active='ai';state().phase='explore';state().exploreDone=false;state().exploreReceipt=null;vm.runInContext('render()',context);
  set('takeRegion',1);click('take');assert.equal(state().aiPrestige,1);assert.match(ids.app.innerHTML,/\+1 Prestige from Europe specialization/);assert.match(ids.app.innerHTML,/Rival Prestige: 0 → 1/);
@@ -340,4 +340,21 @@ console.log('Passed expert-first discount applied to the same turn’s expeditio
  const market=vm.runInContext("cardForm('example',{market:true,card:{market:true,civ:null,domain:'Culture',value:2}})",context);
  assert.match(market,/value="Warfare"/);assert.match(market,/value="Culture" selected/);
  console.log('Passed corrected civilization-domain options, legacy edit compatibility and all Black Market domain options.');
+}
+
+// Expedition decisions must show an unambiguous action, not an unaffordable target.
+{
+ set('enhanced','').checked=false;startRival('advanced',true,false);const g=state();g.enhanced=true;g.aiPrestige=5;
+ E.beginInventory(g);E.finishInventory(g);g.arch[1].ai.mid='prestige';g.arch[2].ai.entry=true;g.aiScore=36;g.youScore=36;
+ rig(2,1);rigPriority(0);click('next');
+ assert.equal(state().phase,'deploy');const waitHtml=ids.app.innerHTML;
+ assert.match(waitHtml,/id="deploymentDecision" class="callout warn" role="status"><strong>Do not deploy<\/strong>/);
+ assert.doesNotMatch(waitHtml,/Recommended placement|Saving for this placement|total cost|spendable incl|data-action="deploy"/);
+ click('panel',{panel:'help'});assert.match(ids.app.innerHTML,/Saving for: Europe/);click('close-panel');
+ state().aiPrestige=6;vm.runInContext('render()',context);
+ const goHtml=ids.app.innerHTML;assert.match(goHtml,/id="deploymentDecision" class="callout" role="status"><strong>Deploy<\/strong><p>Europe · Final \+3 Prestige<\/p><p><strong>Payment:<\/strong> 6 Prestige/);
+ assert.doesNotMatch(goHtml,/Recommended placement|total cost|spendable incl|Skip planned investment/);
+ click('deploy',{region:1,slot:'cash'});assert.equal(state().aiPrestige,3);assert.match(ids.app.innerHTML,/Expedition recorded/);
+ click('undo');assert.equal(state().phase,'deploy');assert.equal(state().aiPrestige,6);assert.match(ids.app.innerHTML,/Payment:<\/strong> 6 Prestige/);
+ console.log('Passed concise deploy/wait decision, hidden strategy details, exact payment, confirmation and undo.');
 }

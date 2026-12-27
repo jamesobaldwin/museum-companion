@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7.1 — 2026-12-27
+
+- Expedition phase displays Deploy with the exact continent, slot and payment, or Do not deploy with Continue. Move unaffordable targets, budget and reward explanations into Help; keep transaction confirmation and legacy payment input. Decision logic and saved sessions are unchanged.
+
 ## v0.7.0 — 2026-12-27
 
 - Dynamic tracked-inventory expedition planning: compare all legal placements, continent opportunities from the corrected civilization/domain matrix, marginal collection and Rival bonus VP, recurring Prestige, network control, marker availability, actual payments and remaining turns. Open new access without requiring past picks; preserve high-return final placements and one paid deployment per turn.
