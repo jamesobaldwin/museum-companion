@@ -92,14 +92,16 @@ function metric(label,n){return '<span class="metric"><b>'+showCount(n)+'</b><sp
 function panelButton(id,title,summary){return '<button class="panel-tile" data-action="panel" data-panel="'+id+'"><span class="tile-title">'+title+' <span aria-hidden="true">↗</span></span><span class="tile-summary">'+summary+'</span></button>'}
 const zoneNames={aiHand:'Hand',aiMuseum:'Museum',aiPool:'Common Pool',external:'Outside rival inventory'};
 const inventoryZones=()=>['aiHand','aiMuseum',...(s.mode==='advanced'?['aiPool']:[])];
-let inventoryZone='aiHand',tradeDraft={ids:[],payments:[]};
+let inventoryZone='aiHand',inventoryEdit=null,tradeDraft={ids:[],payments:[]};
 const placeholder=(label,items)=>[['',label],...items];
-function cardForm(prefix,{region='',market=false}={}){
+function cardForm(prefix,{region='',market=false,card=null}={}){
+ const type=card?.market?(card.civ?'market-civ':'market-domain'):'base',domainOnly=type==='market-domain',civOnly=type==='market-civ';
+ if(card)region=card.region??'';
  const field=(suffix,items,value,label,disabled=false)=>'<div class="field"><label for="'+prefix+suffix+'">'+label+'</label><select id="'+prefix+suffix+'" '+(disabled?'disabled':'')+'>'+opt(items,value)+'</select></div>';
- return '<div class="fields card-entry">'+(market?field('Type',[['base','Regular Object'],['market-civ','Black Market · civilization'],['market-domain','Black Market · domain']],'base','Object type'):'<input type="hidden" id="'+prefix+'Type" value="base">')+
- field('Region',placeholder('Choose continent',E.regions.map((r,i)=>[i,r])),region,'Continent')+
- field('Civ',placeholder('Choose civilization',region===''?[]:E.civilizations[Number(region)]),'','Civilization',region==='')+
- field('Domain',placeholder('Choose domain',E.domains),'','Domain',true)+'</div><label>Printed value</label><input id="'+prefix+'Value" type="hidden" value=""><div class="value-buttons">'+[1,2,3,4,5].map(v=>btn(v,'card-value','data-prefix="'+prefix+'" data-value="'+v+'" aria-pressed="false"')).join('')+'</div>';
+ return '<div class="fields card-entry">'+(market?field('Type',[['base','Regular Object'],['market-civ','Black Market · civilization'],['market-domain','Black Market · domain']],type,'Object type'):'<input type="hidden" id="'+prefix+'Type" value="base">')+
+ field('Region',placeholder('Choose continent',E.regions.map((r,i)=>[i,r])),region,'Continent',domainOnly)+
+ field('Civ',placeholder('Choose civilization',region===''?[]:E.civilizations[Number(region)]),card?.civ||'','Civilization',domainOnly||region==='')+
+ field('Domain',placeholder('Choose domain',E.domains),card?.domain||'','Domain',civOnly||!domainOnly&&!card?.civ)+'</div><label>Printed value</label><input id="'+prefix+'Value" type="hidden" value="'+esc(card?.value??'')+'"><div class="value-buttons">'+[1,2,3,4,5].map(v=>btn(v,'card-value','data-prefix="'+prefix+'" data-value="'+v+'" aria-pressed="'+(card?.value===v)+'"',card?.value===v?'primary':'')).join('')+'</div>';
 }
 function setCardValue(prefix,value){
  const el=$(prefix+'Value');if(!el)return;el.value=value;
@@ -140,15 +142,22 @@ function inventoryPanel(){
  const handValue=data.aiHand.reduce((n,c)=>n+c.value,0);
  let out='<p class="small">'+counts+' · Hand value '+handValue+'</p>';
  if(starting)out+='<p>Register one starting object from each continent. '+draft.aiHand.length+' of 4 entered.</p>';
- if(!starting||nextRegion>=0){
-  out+='<h3>'+(starting?'Next starting object':inv?'Add or correct an object':'Register an object')+'</h3>'+
+ if(!inventoryEdit&&(!starting||nextRegion>=0)){
+  out+='<h3>'+(starting?'Next starting object':inv?'Add an object':'Register an object')+'</h3>'+
     (!starting?select('inventoryZone',opt(zs.map(z=>[z,zoneNames[z]]),zone),'Location'):'')+
     cardForm('inv',{region:starting?nextRegion:'',market:!!s.marketEnabled&&!starting})+primary('Add object','inventory-add');
  }
- if(!inv)out+=primary(starting?'Finish starting hand':'Finish registration','inventory-finish',starting&&draft.aiHand.length!==4?'disabled':'')+(!starting?btn('Cancel registration','inventory-cancel'):'')+'<p class="small">Registration does not change VP or Prestige.</p>';
+ if(!inv)out+=primary(starting?'Finish starting hand':'Finish registration','inventory-finish',inventoryEdit||starting&&draft.aiHand.length!==4?'disabled':'')+(!starting?btn('Cancel registration','inventory-cancel'):'')+'<p class="small">Registration does not change VP or Prestige.</p>';
  for(const z of zs){
-  out+='<details '+(z==='aiHand'?'open':'')+'><summary>'+zoneNames[z]+' · '+data[z].length+'</summary><span class="small">'+data[z].reduce((n,c)=>n+c.value,0)+' printed value</span>'+
-    (data[z].length?data[z].map(c=>'<div class="card-entry-row"><strong>'+objectText(c)+'</strong>'+(inv?'<div class="toolbar">'+select('moveCard'+c.id,opt([...zs.filter(x=>x!==z),'external'].map(x=>[x,zoneNames[x]]),zs.find(x=>x!==z)||'external'),'Move to')+btn('Move','inventory-move','data-zone="'+z+'" data-id="'+c.id+'"')+'</div>':btn('Remove','inventory-remove-draft','data-zone="'+z+'" data-id="'+c.id+'"'))+'</div>').join(''):'<p class="small">Empty</p>')+'</details>';
+  out+='<details '+(z==='aiHand'||z===inventoryZone||z===inventoryEdit?.zone?'open':'')+'><summary>'+zoneNames[z]+' · '+data[z].length+'</summary><span class="small">'+data[z].reduce((n,c)=>n+c.value,0)+' printed value</span>'+
+    (data[z].length?data[z].map(c=>{
+      const attrs='data-zone="'+z+'" data-id="'+c.id+'"';
+      if(inventoryEdit?.zone===z&&inventoryEdit?.id===c.id)return '<div class="card-entry-editor" id="inventoryEditor"><strong>Edit '+objectText(c)+'</strong>'+
+        (!starting?select('editZone',opt(zs.map(x=>[x,zoneNames[x]]),z),'Location'):'')+
+        cardForm('edit',{market:!!s.marketEnabled&&!starting,card:c})+
+        '<div class="toolbar">'+primary('Save changes','inventory-save-edit',attrs)+btn('Cancel','inventory-cancel-edit')+'</div></div>';
+      return '<div class="card-entry-row"><strong>'+objectText(c)+'</strong><div class="toolbar">'+btn('Edit','inventory-edit',attrs)+btn('Remove','inventory-remove',attrs)+'</div></div>';
+     }).join(''):'<p class="small">Empty</p>')+'</details>';
  }
  if(inv)out+='<p class="small">Corrections change the inventory only. Adjust VP or Prestige separately if the physical rules require it.</p>';
  return out;
@@ -279,8 +288,8 @@ function modalView(){if(!modal||!s)return '';const panels={
 function gameView(){const rv=E.rivals[s.rival],p=phases(),phase=s.phase,view={explore:exploration,player:playerPhase,deploy:deployPhase,experts:expertPhase,market:marketPhase,exhibit:exhibitPhase,pool:poolPhase,discard:discardPhase,reset:resetPhase}[phase];return '<div class="dashboard"><div class="session-head"><div><strong>Round '+s.round+' · '+(s.active==='you'?'Your turn':'Rival turn')+'</strong><span class="small"> · '+(s.mode==='advanced'?'Advanced':'Normal')+(s.enhanced?' · Strategic rival':s.archEnabled||s.marketEnabled?' · Expansion variant':'')+'</span></div>'+btn('Undo','undo',undo.length?'':'disabled')+'</div><aside class="dashboard-side">'+trackers()+'<div class="panel-dock">'+(s.enhanced||s.inventory?panelButton('inventory','Rival inventory',esc(inventorySummary())):'')+panelButton('focus','Priorities',esc(rv.name+' · '+rv.d1+' · '+rv.d2))+(s.archEnabled?panelButton('expedition','Expeditions',E.tokensUsed(s,'ai')+'/10 rival markers · '+E.archBonus(s,'ai')+' VP'):'')+(s.marketEnabled?panelButton('market','Black Market',s.aiMarketExhibited+' exhibits · −'+E.marketPenalty(s.aiMarketFavours,s.aiMarketExhibited,s.aiMarketDiscarded)+' VP'):'')+panelButton('activity','Log & deck',s.deck.length+' draw · '+s.discard.length+' used')+'</div></aside><section class="card phase-panel" id="phasePanel"><div class="phase-toolbar"><div class="phasebar" aria-label="Turn sequence">'+p.map((x,i)=>'<span class="'+(x===phase?'active':i<p.indexOf(phase)?'done':'')+'">'+phaseNames[x]+'</span>').join('')+'</div>'+btn('Help','panel','data-panel="help"','help-btn')+'</div>'+(message&&!modal?'<p class="error">'+esc(message)+'</p>':'')+prioritySummary()+(s.enhanced&&s.priorityCurrent!=null&&E.investmentOrder(s).includes(phase)?actionSummary():'')+(s.inventoryDraft&&!s.inventory?'<p>Finish registering the rival inventory before continuing.</p>'+primary('Continue registration','panel','data-panel="inventory"'):view())+'</section></div>'}
 function captureDraft(){const values={};for(const el of document.querySelectorAll('#phasePanel input, #phasePanel select'))if(el.id)values[el.id]=el.value;return {phase:s.phase,values};}
 function restoreDraft(){if(phaseDraft?.phase!==s.phase)return;for(const [id,value] of Object.entries(phaseDraft.values)){const el=$(id);if(el)el.value=value;}for(const prefix of ['take','poolObject'])if($(prefix+'Type'))updateCardCascade(prefix,'restore',phaseDraft.values);}
-function openPanel(name){if(name==='your-pool')tradeDraft={ids:[],payments:[]};if(!modal)phaseDraft=captureDraft();modal=name;message='';render();}
-function closePanel(){modal=null;message='';render();phaseDraft=null;}
+function openPanel(name){inventoryEdit=null;if(name==='your-pool')tradeDraft={ids:[],payments:[]};if(!modal)phaseDraft=captureDraft();modal=name;message='';render();}
+function closePanel(){inventoryEdit=null;modal=null;message='';render();phaseDraft=null;}
 
 function render(){
  // Saves from v0.1.1 may be waiting at the removed Action draw step.
@@ -303,7 +312,7 @@ function updatePoolPrice(){
  if($('yourPoolPreview')&&$('yourPoolPayment'))try{const cards=paymentValues('yourPoolPayment'),objects=paymentValues('yourPoolVal'),value=objects.reduce((n,v)=>n+v,0),masterpieces=objects.filter(v=>v===5).length,cost=objects.length+Math.max(0,value-cards.reduce((n,v)=>n+v,0));$('yourPoolPreview').textContent=objects.length?'Transfer '+cost+' Prestige and '+cards.length+' payment card(s) to rival · +'+value+' VP to you'+(masterpieces?' · +'+masterpieces+' Prestige masterpiece':'')+'.':'Add at least one purchased object.';}catch(e){$('yourPoolPreview').textContent=e.message;}
 }
 function readSetup(){setup.mode=$('mode').value;setup.difficulty=$('difficulty').value;setup.rival=$('rival').value;setup.arch=$('arch').checked;setup.market=$('market').checked;setup.enhanced=!!$('enhanced')?.checked;setup.home=Number($('home').value)}
-document.addEventListener('change',e=>{const cardField=e.target.id?.match(/^(take|inv|pay|poolObject)(Type|Region|Civ|Domain)$/);if(cardField&&$(cardField[1]+'Type')){updateCardCascade(cardField[1],cardField[2]);return;}const placement=e.target.id?.match(/^yourDeploy([0-3])$/);if(placement){if(s&&modal==='expedition'&&e.target.value){const region=Number(placement[1]),slot=e.target.value;change(()=>E.placeAgent(s,region,slot,'you'),'Recorded your '+slotLabel(slot)+' in '+E.regions[region]);}return;}if(e.target.id==='arch'&&$('homefield'))$('homefield').hidden=!e.target.checked;if(e.target.id==='restore'){let file=e.target.files[0];if(!file)return;let fr=new FileReader();fr.onload=()=>{try{let data=JSON.parse(fr.result);if(!valid(data.state))throw Error('Invalid session backup.');if(s&&!confirm('Replace the existing session?'))return;s=data.state;undo=[];screen='game';render()}catch(err){alert(err.message)}};fr.readAsText(file)}if(['marketPosition','marketVal','marketCategory','marketMembers'].includes(e.target.id))updatePrice();if(['poolFrom','poolVal','poolPayment','yourPoolVal','yourPoolPayment'].includes(e.target.id))updatePoolPrice()});
+document.addEventListener('change',e=>{const cardField=e.target.id?.match(/^(take|inv|pay|poolObject|edit)(Type|Region|Civ|Domain)$/);if(cardField&&$(cardField[1]+'Type')){updateCardCascade(cardField[1],cardField[2]);return;}const placement=e.target.id?.match(/^yourDeploy([0-3])$/);if(placement){if(s&&modal==='expedition'&&e.target.value){const region=Number(placement[1]),slot=e.target.value;change(()=>E.placeAgent(s,region,slot,'you'),'Recorded your '+slotLabel(slot)+' in '+E.regions[region]);}return;}if(e.target.id==='arch'&&$('homefield'))$('homefield').hidden=!e.target.checked;if(e.target.id==='restore'){let file=e.target.files[0];if(!file)return;let fr=new FileReader();fr.onload=()=>{try{let data=JSON.parse(fr.result);if(!valid(data.state))throw Error('Invalid session backup.');if(s&&!confirm('Replace the existing session?'))return;s=data.state;undo=[];screen='game';render()}catch(err){alert(err.message)}};fr.readAsText(file)}if(['marketPosition','marketVal','marketCategory','marketMembers'].includes(e.target.id))updatePrice();if(['poolFrom','poolVal','poolPayment','yourPoolVal','yourPoolPayment'].includes(e.target.id))updatePoolPrice()});
 document.addEventListener('input',e=>{if(['marketVal','marketMembers'].includes(e.target.id))updatePrice();if(['poolFrom','poolVal','poolPayment','yourPoolVal','yourPoolPayment'].includes(e.target.id))updatePoolPrice()});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='exhibitVal'){e.preventDefault();if(e.repeat)return;try{recordExhibit();phaseDraft=null}catch(err){alert(err.message)}}});
 $('newBtn').onclick=()=>{modal=null;phaseDraft=null;screen='setup';render()};$('rulesBtn').onclick=()=>{if(screen==='setup'&&$('mode'))readSetup();modal=null;phaseDraft=null;screen='rules';render()};
@@ -313,9 +322,12 @@ document.addEventListener('click',e=>{let b=e.target.closest('button[data-action
  if(a==='card-value'){setCardValue(b.dataset.prefix,b.dataset.value);return}
  if(a==='inventory-start'){inventoryZone='aiHand';change(()=>E.beginInventory(s,false),'Started inventory registration');return}
  if(a==='inventory-add'){const c=readCard('inv'),z=s.inventoryDraft?.starting?'aiHand':$('inventoryZone').value;inventoryZone=z;change(()=>s.inventory?E.addObject(s,z,c):E.draftCard(s,z,c),'Registered '+E.cardLabel(c));return}
- if(a==='inventory-remove-draft'){const z=b.dataset.zone,id=Number(b.dataset.id);change(()=>E.discardDraftCard(s,z,id),'Removed draft object');return}
- if(a==='inventory-cancel'){if(confirm('Discard the unfinished inventory registration?'))change(()=>{delete s.inventoryDraft;modal=null},'Canceled registration');return}
- if(a==='inventory-finish'){const d=s.inventoryDraft;if(!d)throw Error('No registration in progress.');const mismatch=inventoryZones().some(z=>Number.isInteger(s[z])&&s[z]!==d[z].length);if(!d.starting&&mismatch&&!confirm('Entered counts differ from the old tracker. Use the entered physical counts without changing VP or Prestige?'))return;change(()=>{E.finishInventory(s);modal=null},'Completed rival inventory registration');phaseDraft=null;return}
+ if(a==='inventory-edit'){const zone=b.dataset.zone,id=Number(b.dataset.id);if(!(s.inventory||s.inventoryDraft)?.[zone]?.some(c=>c.id===id))throw Error('Card not found.');inventoryEdit={zone,id};inventoryZone=zone;message='';render();$('inventoryEditor')?.scrollIntoView?.({block:'nearest'});return}
+ if(a==='inventory-cancel-edit'){inventoryEdit=null;message='';render();return}
+ if(a==='inventory-save-edit'){const from=b.dataset.zone,id=Number(b.dataset.id),to=s.inventoryDraft?.starting?'aiHand':$('editZone').value,card=readCard('edit');change(()=>{E.editInventoryCard(s,from,to,id,card);inventoryZone=to;inventoryEdit=null},'Corrected inventory card: '+E.cardLabel(card));return}
+ if(a==='inventory-remove'||a==='inventory-remove-draft'){const z=b.dataset.zone,id=Number(b.dataset.id),card=(s.inventory||s.inventoryDraft)?.[z]?.find(c=>c.id===id);if(!card)throw Error('Card not found.');if(s.inventory&&!confirm('Remove '+E.cardLabel(card)+' from the inventory? VP and Prestige will not change.'))return;change(()=>{E.removeInventoryCard(s,z,id);inventoryZone=z;inventoryEdit=null},'Removed inventory card: '+E.cardLabel(card));return}
+ if(a==='inventory-cancel'){if(confirm('Discard the unfinished inventory registration?'))change(()=>{delete s.inventoryDraft;inventoryEdit=null;modal=null},'Canceled registration');return}
+ if(a==='inventory-finish'){const d=s.inventoryDraft;if(!d)throw Error('No registration in progress.');const mismatch=inventoryZones().some(z=>Number.isInteger(s[z])&&s[z]!==d[z].length);if(!d.starting&&mismatch&&!confirm('Entered counts differ from the old tracker. Use the entered physical counts without changing VP or Prestige?'))return;change(()=>{E.finishInventory(s);inventoryEdit=null;modal=null},'Completed rival inventory registration');phaseDraft=null;return}
  if(a==='inventory-move'){const id=Number(b.dataset.id),from=b.dataset.zone,to=$('moveCard'+id).value;if(to==='external'&&!confirm('Remove this card from the tracked inventory?'))return;change(()=>E.transferObject(s,from,to,id),'Corrected inventory movement');return}
  if(a==='trade-toggle'){const id=Number(b.dataset.id);if(tradeDraft.ids.includes(id))tradeDraft.ids=tradeDraft.ids.filter(x=>x!==id);else tradeDraft.ids.push(id);render();return}
  if(a==='trade-add'){tradeDraft.payments.push(readCard('pay'));render();return}
@@ -328,9 +340,9 @@ document.addEventListener('click',e=>{let b=e.target.closest('button[data-action
 
  if(a==='payment-key'||a==='payment-pop'){const id=b.dataset.field,vals=paymentValues(id);if(a==='payment-key')vals.push(Number(b.dataset.value));else vals.pop();$(id).value=vals.join(', ');updatePoolPrice();return}
  if(a==='open-rules'){modal=null;phaseDraft=null;screen='rules';render();return}
- if(a==='start'){readSetup();if(s&&!confirm('Replace the saved session?'))return;s=E.newGame(setup);undo=[];modal=null;phaseDraft=null;screen='game';if(s.enhanced){E.beginInventory(s,true);modal='inventory';inventoryZone='aiHand';}render();return}
+ if(a==='start'){readSetup();if(s&&!confirm('Replace the saved session?'))return;s=E.newGame(setup);inventoryEdit=null;undo=[];modal=null;phaseDraft=null;screen='game';if(s.enhanced){E.beginInventory(s,true);modal='inventory';inventoryZone='aiHand';}render();return}
  if(a==='resume'){modal=null;phaseDraft=null;screen='game';render();return}
- if(a==='undo'){if(undo.length){s=undo.pop();modal=null;phaseDraft=null;message='';render()}return}
+ if(a==='undo'){if(undo.length){s=undo.pop();inventoryEdit=null;modal=null;phaseDraft=null;message='';render()}return}
  if(a==='next'){nextPhase();return}
  if(a==='adjust-you'){const vals=[int('adjY'),int('adjYP')];change(()=>{[s.youScore,s.youPrestige]=vals;modal=null},'Corrected your totals');phaseDraft=null;return}
  if(a==='adjust-rival'){if(s.inventory){const vp=int('adjAI'),p=int('adjAP');change(()=>{s.aiScore=vp;s.aiPrestige=p;modal=null},'Corrected rival VP and Prestige');return;}const count=id=>$(id)?.value===''||!$(id)?null:int(id);const vals=[int('adjAI'),int('adjAP'),int('adjAH'),count('adjPool'),count('adjMuseum')];change(()=>{if(s.aiHand!==vals[2])s.investmentCards=[];[s.aiScore,s.aiPrestige,s.aiHand,s.aiPool,s.aiMuseum]=vals;modal=null},'Corrected rival totals');phaseDraft=null;return}

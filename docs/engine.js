@@ -123,6 +123,22 @@ function discardDraftCard(s,z,id){
  const d=s.inventoryDraft;if(!d||!zoneAllowed(s,z))throw Error('No inventory registration.');
  const i=d[z].findIndex(c=>c.id===id);if(i<0)throw Error('Card not found.');d[z].splice(i,1);
 }
+// Correct registration metadata without treating it as a gameplay action.
+function editInventoryCard(s,from,to,id,input){
+ const inv=s.inventory||s.inventoryDraft;
+ if(!inv||!zoneAllowed(s,from)||!zoneAllowed(s,to))throw Error('Choose a valid inventory location.');
+ const i=inv[from].findIndex(c=>c.id===id);if(i<0)throw Error('Card not found.');
+ const card=normaliseCard(input);
+ if(card.market&&!s.marketEnabled)throw Error('Black Market is not enabled.');
+ if(inv.starting&&(to!=='aiHand'||card.market||inv.aiHand.some(c=>c.id!==id&&c.region===card.region)))throw Error('Register one starting object from each continent.');
+ const updated={...card,id};
+ if(from===to)inv[from][i]=updated;else{inv[from].splice(i,1);inv[to].push(updated);}
+ if(s.inventory)syncInventory(s);
+ return updated;
+}
+function removeInventoryCard(s,z,id){
+ return s.inventory?transferObject(s,z,'external',id):discardDraftCard(s,z,id);
+}
 function addObject(s,z,card){
  if(!tracked(s)||!zoneAllowed(s,z))throw Error('Choose a valid inventory location.');
  const c=normaliseCard(card);if(c.market&&!s.marketEnabled)throw Error('Black Market is not enabled.');
@@ -484,6 +500,6 @@ function rivalMarketCost(s,value,position){return marketCost(value,position,s.ma
 function marketExpertReward(s){return Number(hasExpert(s,'market-prestige'))}
 function marketPenalty(favours,exhibited,discarded){return favours+exhibited+discarded.length<4?0:favours+exhibited+discarded.reduce((a,b)=>a+Number(b),0)}
 function validateDeck(s){let ids=[...s.deck,...s.discard,...(s.current===null?[]:[s.current])];return ids.length===s.included.length&&new Set(ids).size===ids.length&&s.included.every(x=>ids.includes(x))}
-const engine={regions,domains,civilizations,tracked,normaliseCard,validateInventory,beginInventory,draftCard,finishInventory,discardDraftCard,addObject,transferObject,cardLabel,collectionSize,objectRank,exhibitPlan,recordTrackedExhibit,discardOrder,spendableCards,spendableTotal,reservedDeployment,purchasePlan,poolObjectPlan,ownPoolPlan,trackedPoolPurchase,playerTrackedPurchase,collectionEstimate,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,priorityOrders,priorityCards,initPriorityDeck,validatePriorityDeck,drawPriority,discardPriority,investmentOrder,investmentAhead,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,archTarget,investmentPlan,investmentReserve,applyInvestment,expansionExperts,expertEnabled,expertLabel,hasExpert,expertBonus,deployedCount,expeditionForecast,futureRivalTurns,expertEvaluation,expertPlan,proposeDeploy,placeAgent,archBonus,buyFromPool,marketEligibility,marketCost,rivalMarketCost,marketExpertReward,marketPenalty,validateDeck,countChange,moveObjects,playerPoolPurchase,playerBorrow};
+const engine={regions,domains,civilizations,tracked,normaliseCard,validateInventory,beginInventory,draftCard,finishInventory,discardDraftCard,editInventoryCard,removeInventoryCard,addObject,transferObject,cardLabel,collectionSize,objectRank,exhibitPlan,recordTrackedExhibit,discardOrder,spendableCards,spendableTotal,reservedDeployment,purchasePlan,poolObjectPlan,ownPoolPlan,trackedPoolPurchase,playerTrackedPurchase,collectionEstimate,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,priorityOrders,priorityCards,initPriorityDeck,validatePriorityDeck,drawPriority,discardPriority,investmentOrder,investmentAhead,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,archTarget,investmentPlan,investmentReserve,applyInvestment,expansionExperts,expertEnabled,expertLabel,hasExpert,expertBonus,deployedCount,expeditionForecast,futureRivalTurns,expertEvaluation,expertPlan,proposeDeploy,placeAgent,archBonus,buyFromPool,marketEligibility,marketCost,rivalMarketCost,marketExpertReward,marketPenalty,validateDeck,countChange,moveObjects,playerPoolPurchase,playerBorrow};
 if(typeof module!=='undefined')module.exports=engine;else root.Engine=engine;
 })(typeof globalThis!=='undefined'?globalThis:this);

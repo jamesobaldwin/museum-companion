@@ -172,3 +172,22 @@ cp.active='you';cp.phase='player';cp.youPrestige=3;const poolId=cp.inventory.aiP
 E.addObject(cp,'aiMuseum',{civ:'Roman',domain:null,value:4,market:true});assert.equal(cp.aiMarketExhibited,1);assert.equal(E.collectionEstimate(cp).bonuses[0].qualifies,true);assert(E.validateInventory(cp));
 console.log('Passed starting hand, migration, actual 18-value-plus-1 budget, protected exhibits, exact payments, both Common Pool directions, collection counting and Black Market identity.');
 }
+
+// Editing an already-entered card preserves its stable ID and does not score it again.
+{
+ const g=E.newGame({mode:'advanced',enhanced:true,market:true,rival:0,difficulty:'standard'});
+ E.beginInventory(g,true);
+ const a=E.draftCard(g,'aiHand',{civ:'Mayan',domain:'Culture',value:2});
+ const b=E.draftCard(g,'aiHand',{civ:'Roman',domain:'Warfare',value:3});
+ assert.throws(()=>E.editInventoryCard(g,'aiHand','aiHand',a.id,{civ:'Greek',domain:'Culture',value:2}),/each continent/);
+ assert.equal(g.inventoryDraft.aiHand[0].civ,'Mayan');
+ E.editInventoryCard(g,'aiHand','aiHand',a.id,{civ:'Mayan',domain:'Theology',value:5});
+ assert.equal(g.inventoryDraft.aiHand[0].id,a.id);assert.equal(g.inventoryDraft.aiHand[0].value,5);
+ E.removeInventoryCard(g,'aiHand',b.id);assert.equal(g.inventoryDraft.aiHand.length,1);assert(E.validateInventory(g));
+ for(const civ of ['Roman','Phoenician','Japanese'])E.draftCard(g,'aiHand',{civ,domain:'Culture',value:3});
+ E.finishInventory(g);g.aiScore=12;g.aiPrestige=3;
+ E.editInventoryCard(g,'aiHand','aiMuseum',a.id,{civ:'Roman',domain:null,market:true,value:4});
+ assert.equal(g.inventory.aiMuseum[0].id,a.id);assert.equal(g.aiHand,3);assert.equal(g.aiMuseum,1);assert.equal(g.aiMarketExhibited,1);assert.equal(g.aiScore,12);assert.equal(g.aiPrestige,3);assert(E.validateInventory(g));
+ E.removeInventoryCard(g,'aiMuseum',a.id);assert.equal(g.aiMuseum,0);assert.equal(g.aiMarketExhibited,0);assert.equal(g.aiScore,12);assert.equal(g.aiPrestige,3);assert(E.validateInventory(g));
+ console.log('Passed inventory corrections in draft and active play, stable ID, location, market ledger and unaffected scores.');
+}

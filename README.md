@@ -2,7 +2,7 @@
 
 An independent, browser-based assistant for playing the physical *Museum* (2019) board game solo. It manages shuffled action instructions, rival priorities, turn guidance, and local session progress. Optional Archaeologists and Black Market modules are experimental house rules.
 
-**Version:** 0.6.0 — Exact rival inventory, collection-aware decisions and spending.  
+**Version:** 0.6.1 — Exact rival inventory and direct card corrections.  
 **App:** https://jamesobaldwin.github.io/museum-companion/
 
 ## Use
@@ -15,7 +15,7 @@ Tap **You** or **Rival** to edit their separate trackers. Priorities, expedition
 
 In Advanced mode, during your actions, use **Buy from rival Common Pool**. Select one or more purchased object values and your payment cards. The app calculates the fee per object, additional Prestige, payment-card destination, museum VP, and masterpiece Prestige. It also updates the rival pool count. Record unusual card effects through **Rival card movement**, and borrowed archaeological access in Exploration.
 
-New sessions automatically count rival hand, Common Pool and exhibited objects. Older sessions retain their existing totals; previously untracked museum and Common Pool counts show a dash until you reconcile the physical counts once. In Strategic mode, tap Rival inventory to register the current hand, exhibited objects and Common Pool once; existing scores and Prestige are preserved. New Strategic games begin with one starting object per continent. The shared form narrows continent → civilization → domain → printed value. Each object has a unique session ID; corrections can be made from the inventory panel. Black Market objects are recorded with their single printed collection category. Count-only sessions can still use the previous workflow.
+New sessions automatically count rival hand, Common Pool and exhibited objects. Older sessions retain their existing totals; previously untracked museum and Common Pool counts show a dash until you reconcile the physical counts once. In Strategic mode, tap Rival inventory to register the current hand, exhibited objects and Common Pool once; existing scores and Prestige are preserved. New Strategic games begin with one starting object per continent. The shared form narrows continent → civilization → domain → printed value. Each object has a unique session ID; use Edit or Remove on any card during registration or play. Edit opens the existing fields (including location) without changing VP or Prestige; Remove deletes the entry. Undo can restore corrections. Black Market objects are recorded with their single printed collection category. Count-only sessions can still use the previous workflow.
 
 ## Strategic rival playtest (optional)
 

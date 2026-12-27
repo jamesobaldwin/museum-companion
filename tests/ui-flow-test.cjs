@@ -239,3 +239,30 @@ console.log('Passed expert-first discount applied to the same turn’s expeditio
  assert.match(ids.app.innerHTML,/Exhibition 1 of 2 recorded/);assert(E.validateInventory(state()));click('undo');assert.equal(state().aiHand,1);
  console.log('Passed shared inventory form, starting registration, exact exploration, local save, migrated game scoring, exhibition receipt and undo.');
 }
+
+{
+ set('enhanced','').checked=true;setup('advanced',true,true);
+ const fields=(prefix,region,civ,domain,value,type='base')=>{
+  set(prefix+'Type',type);set(prefix+'Region',region);set(prefix+'Civ',civ);set(prefix+'Domain',domain);set(prefix+'Value',value);
+ };
+ fields('inv',0,'Mayan','Culture',2);click('inventory-add');
+ const id=state().inventoryDraft.aiHand[0].id;
+ assert.match(ids.app.innerHTML,/data-action="inventory-edit"/);assert.match(ids.app.innerHTML,/data-action="inventory-remove"/);
+ click('inventory-edit',{zone:'aiHand',id});
+ assert.match(ids.app.innerHTML,/id="editValue" type="hidden" value="2"/);
+ assert.match(ids.app.innerHTML,/value="Mayan" selected/);
+ fields('edit',0,'Mayan','Theology',5);click('inventory-save-edit',{zone:'aiHand',id});
+ assert.equal(state().inventoryDraft.aiHand[0].id,id);assert.equal(state().inventoryDraft.aiHand[0].domain,'Theology');assert.equal(state().inventoryDraft.aiHand[0].value,5);
+ click('inventory-edit',{zone:'aiHand',id});click('inventory-cancel-edit');assert.equal(state().inventoryDraft.aiHand[0].value,5);
+ click('inventory-remove',{zone:'aiHand',id});assert.equal(state().inventoryDraft.aiHand.length,0);
+ for(const [region,civ] of [[0,'Mayan'],[1,'Roman'],[2,'Phoenician'],[3,'Japanese']]){fields('inv',region,civ,'Culture',3);click('inventory-add');}
+ click('inventory-finish');state().aiScore=19;state().aiPrestige=2;
+ click('panel',{panel:'inventory'});const target=state().inventory.aiHand[0].id;click('inventory-edit',{zone:'aiHand',id:target});
+ assert.match(ids.app.innerHTML,/id="editZone"/);
+ fields('edit',0,'Mayan','',4,'market-civ');set('editZone','aiMuseum');click('inventory-save-edit',{zone:'aiHand',id:target});
+ assert.equal(state().inventory.aiMuseum[0].id,target);assert.equal(state().aiMarketExhibited,1);assert.equal(state().aiHand,3);assert.equal(state().aiScore,19);assert.equal(state().aiPrestige,2);
+ assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.inventory.aiMuseum[0].value,4);
+ click('inventory-remove',{zone:'aiMuseum',id:target});assert.equal(state().aiMuseum,0);assert.equal(state().aiMarketExhibited,0);
+ click('undo');assert.equal(state().aiMuseum,1);assert.equal(state().inventory.aiMuseum[0].id,target);assert.equal(state().aiScore,19);
+ assert(E.validateInventory(state()));console.log('Passed direct card edit, prefilled fields, cancel, remove, location correction, autosave and undo.');
+}

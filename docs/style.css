@@ -83,3 +83,5 @@ dialog::backdrop{background:#14232fa6}
 .app-update button{font-size:12px;padding:5px 10px;color:var(--muted);min-height:44px}
 
 .card-entry-row{padding:.6rem 0;border-bottom:1px solid var(--line,#ddd);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem}.card-entry-row:last-child{border-bottom:0}.card-entry-row .toolbar{margin:0}
+
+.card-entry-editor{padding:.8rem;margin:.5rem 0;border:1px solid var(--line);border-radius:8px;background:var(--paper)}.card-entry-editor .fields{margin-top:.5rem}.card-entry-editor .toolbar{margin-top:.7rem}.card-entry-row .toolbar{gap:.4rem}

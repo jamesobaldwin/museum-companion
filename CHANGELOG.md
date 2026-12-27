@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.1 — 2026-12-27
+
+- Add direct, prefilled Edit and Remove buttons on every inventory card, including initial registration. Edit preserves the card identity, can correct its location, and updates the inventory-derived totals without changing score or Prestige. Removal is undoable.
+- Validate starting-hand continent uniqueness on corrections and keep the updated inventory locally saved.
+
 ## v0.6.0 — 2026-12-27
 
 - Shared cascading object-registration form and persistent exact rival inventory, including starting hand onboarding and one-time migration of existing saves.
