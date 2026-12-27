@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.7.0 — 2026-12-27
+
+- Dynamic tracked-inventory expedition planning: compare all legal placements, continent opportunities from the corrected civilization/domain matrix, marginal collection and Rival bonus VP, recurring Prestige, network control, marker availability, actual payments and remaining turns. Open new access without requiring past picks; preserve high-return final placements and one paid deployment per turn.
+- Shared exact collection VP functions now inform exhibitions within Rival priority tiers, inexpensive duplicate payments, Expert recruitment, Common Pool purchases and Black Market opportunity/risk calculations. Future forecasts simulate the known planned exhibits and discount later network returns.
+- Narrow regular object domain dropdowns to the three compatible domains; retain existing saved attributes for correction rather than changing them silently. No new required data entry, state migration or official rules changes. Count-only expedition planning is unchanged.
+- Regression tests cover the corrected 12-civilization matrix, all collection scores, duplicate value, early Europe access with a 2-value card, subsequent America completion and Asia access, held-card coverage, late game, Headline, marker constraints, payment profitability, and compatible dropdowns.
+
 ## v0.6.7 — 2026-12-27
 
 - Fix erroneous +1 Masterpiece Prestige for value-5 Black Market purchases, including the strategic simulation, transaction receipts and all identity-tracked hand/Common Pool exhibitions. A real market-purchase Expert reward remains intact.

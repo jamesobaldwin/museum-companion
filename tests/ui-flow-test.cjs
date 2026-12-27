@@ -328,3 +328,16 @@ console.log('Passed expert-first discount applied to the same turn’s expeditio
  const mixed=vm.runInContext("marketPaymentText({cards:[{id:1,civ:'Mayan',domain:'Culture',value:3}],prestige:2})",context);assert.equal(mixed,'Mayan · Culture · 3 + 2 Prestige');assert.equal(vm.runInContext("marketPaymentText({cards:[],prestige:0})",context),'Free');
  console.log('Passed concise market decision, exact payment, stale offer rejection, confirmation, saved receipt and undo.');
 }
+
+// The new reference narrows the domain dropdown without re-entering old saves.
+{
+ const form=vm.runInContext("cardForm('example',{card:{civ:'Mayan',region:0,domain:'Architecture',value:2}})",context);
+ const select=form.match(/<select id="exampleDomain"[^>]*>(.*?)<\/select>/)[1];
+ assert.match(select,/Architecture/);assert.match(select,/Agriculture/);assert.match(select,/Theology/);
+ assert.doesNotMatch(select,/Culture|Warfare|Navigation/);
+ const legacy=vm.runInContext("cardForm('example',{card:{civ:'Mayan',region:0,domain:'Culture',value:2}})",context);
+ assert.match(legacy,/value="Culture" selected/);
+ const market=vm.runInContext("cardForm('example',{market:true,card:{market:true,civ:null,domain:'Culture',value:2}})",context);
+ assert.match(market,/value="Warfare"/);assert.match(market,/value="Culture" selected/);
+ console.log('Passed corrected civilization-domain options, legacy edit compatibility and all Black Market domain options.');
+}

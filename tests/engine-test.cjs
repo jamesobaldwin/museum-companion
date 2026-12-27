@@ -251,11 +251,11 @@ console.log('Passed starting hand, migration, actual 18-value-plus-1 budget, pro
  }
  const offer={civ:'None',domain:'Warfare',value:5,position:0};
  let g=marketGame();const before=JSON.stringify(g),weak=E.marketEvaluation(g,offer);assert.equal(JSON.stringify(g),before);
- assert.equal(weak.buy,false);assert.equal(weak.payment.prestige,5);assert.equal(weak.first.turn,0);assert(weak.delay>0);assert(weak.deploymentRisk>0);assert.equal(weak.collectionVP,0);
+ assert.equal(weak.buy,false);assert.equal(weak.payment.prestige,5);assert.equal(weak.first.turn,0);assert(weak.delay===null||weak.delay>0);assert(weak.deploymentRisk>0);assert.equal(weak.collectionVP,0);
  E.addObject(g,'aiMuseum',{civ:'Japanese',domain:'Warfare',value:2});E.addObject(g,'aiMuseum',{civ:'Greek',domain:'Warfare',value:2});
  const completion=E.marketEvaluation(g,offer);assert(completion.buy);assert.equal(completion.collectionVP,5);assert.equal(completion.priorityVP,5);assert(completion.deploymentRisk>0);
  g=marketGame();const a=E.addObject(g,'aiHand',{civ:'Mayan',domain:'Culture',value:3}),b=E.addObject(g,'aiHand',{civ:'Japanese',domain:'Theology',value:2});
- const efficient=E.marketEvaluation(g,offer);assert(efficient.buy);assert.equal(efficient.payment.prestige,0);assert.deepEqual(efficient.payment.cards.map(c=>c.id).sort(),[a.id,b.id]);assert.equal(efficient.cardCost,2.5);assert.equal(efficient.deploymentRisk,0);
+ const efficient=E.marketEvaluation(g,offer);assert(efficient.buy);assert.equal(efficient.payment.prestige,0);assert.deepEqual(efficient.payment.cards.map(c=>c.id).sort(),[a.id,b.id]);assert.equal(efficient.cardCost,2.5);assert(efficient.deploymentRisk<weak.deploymentRisk); assert.equal(efficient.delay,0);
  E.applyInvestment(g,efficient.payment);assert.equal(g.aiPool,2);assert.equal(g.aiHand,0);assert.equal(g.aiPrestige,6);assert(E.proposeDeploy(g));assert(E.validateInventory(g));
  // Mixed payment is valid; the same object remains affordable without spending protected cards.
  g=marketGame();g.archEnabled=false;g.aiPrestige=2;const mixedCard=E.addObject(g,'aiHand',{civ:'Mayan',domain:'Culture',value:3});const mixed=E.marketEvaluation(g,offer);assert(mixed.buy);assert.equal(mixed.payment.prestige,2);assert.equal(mixed.payment.cards[0].id,mixedCard.id);
@@ -282,9 +282,9 @@ console.log('Passed starting hand, migration, actual 18-value-plus-1 budget, pro
  let g=game();g.active='ai';g.phase='exhibit';const action=g.deck.find(id=>E.actions[id].exhibit===2);g.deck=g.deck.filter(id=>id!==action);g.current=action;
  const bmExhibit=E.addObject(g,'aiHand',bm);E.recordTrackedExhibit(g,bmExhibit.id);assert.equal(g.aiScore,5);assert.equal(g.aiPrestige,0);
  const normalExhibit=E.addObject(g,'aiHand',regular);E.recordTrackedExhibit(g,normalExhibit.id);assert.equal(g.aiScore,10);assert.equal(g.aiPrestige,1);
- g=game();g.active='ai';g.phase='pool';g.aiPrestige=1;E.addObject(g,'aiHand',regular);const pool=E.addObject(g,'aiPool',bm);
+ g=game();g.active='ai';g.phase='pool';g.aiPrestige=1;const expendable={civ:'Japanese',domain:'Theology',value:5};E.addObject(g,'aiHand',expendable);const pool=E.addObject(g,'aiPool',bm);
  E.trackedPoolPurchase(g,'ai',pool.id);assert.equal(g.aiScore,5);assert.equal(g.aiPrestige,1);
- E.addObject(g,'aiHand',regular);E.trackedPoolPurchase(g,'you',bm);assert.equal(g.aiScore,10);assert.equal(g.aiPrestige,0);assert.equal(g.youPrestige,1);
+ E.addObject(g,'aiHand',expendable);E.trackedPoolPurchase(g,'you',bm);assert.equal(g.aiScore,10);assert.equal(g.aiPrestige,0);assert.equal(g.youPrestige,1);
  g=game();g.active='you';g.phase='player';g.youPrestige=6;const purchased=E.addObject(g,'aiPool',bm);const receipt=E.playerTrackedPurchase(g,[purchased.id],[]);
  assert.equal(receipt.masterpieces,0);assert.equal(g.youPrestige,0);assert.equal(g.youScore,5);assert.equal(g.aiPrestige,6);
  g=game();g.active='ai';g.phase='market';g.aiPrestige=6;
@@ -292,4 +292,74 @@ console.log('Passed starting hand, migration, actual 18-value-plus-1 budget, pro
  assert.equal(E.marketEvaluation(g,offer).cashGain,0);
  g.aiExperts.push({category:'market-prestige'});assert.equal(E.marketEvaluation(g,offer).cashGain,1);
  console.log('Passed value-5 Black Market versus Masterpiece on exhibits, both rival Common Pools, human purchase, forecast and real market Expert bonus.');
+}
+
+// Correct physical reference and collection-scoring deltas.
+{
+ const expected={
+  Incan:['Architecture','Culture','Warfare'],Mayan:['Architecture','Agriculture','Theology'],Polynesian:['Navigation','Agriculture','Theology'],
+  Greek:['Navigation','Architecture','Culture'],Roman:['Architecture','Culture','Warfare'],Celtic:['Agriculture','Theology','Warfare'],
+  Phoenician:['Navigation','Agriculture','Theology'],Egyptian:['Navigation','Architecture','Culture'],Mesopotamian:['Culture','Theology','Warfare'],
+  Chinese:['Navigation','Architecture','Culture'],Indian:['Navigation','Agriculture','Warfare'],Japanese:['Agriculture','Theology','Warfare']
+ };
+ assert.deepEqual(E.civilizationDomains,expected);
+ for(const domain of E.domains)assert.equal(Object.values(expected).filter(ds=>ds.includes(domain)).length,6);
+ assert.deepEqual(Array.from({length:17},(_,n)=>E.collectionPoints('Mayan',n)),[0,0,0,1,3,5,9,13,17,22,28,35,43,52,62,73,85]);
+ assert.deepEqual(Array.from({length:8},(_,n)=>E.collectionPoints('Architecture',n)),[0,0,0,5,7,11,17,25]);
+ function expeditionGame(){
+  const g=E.newGame({mode:'advanced',enhanced:true,arch:true,market:true,rival:10,home:1,difficulty:'standard'});
+  g.active='ai';g.phase='deploy';g.round=4;g.aiPrestige=4;
+  g.current=g.deck.find(id=>E.actions[id].exhibit===0);g.deck=g.deck.filter(id=>id!==g.current);
+  E.beginInventory(g);
+  E.draftCard(g,'aiMuseum',{civ:'Incan',domain:'Architecture',value:2});
+  E.draftCard(g,'aiHand',{civ:'Incan',domain:'Architecture',value:2});
+  E.draftCard(g,'aiHand',{civ:'Mesopotamian',domain:'Culture',value:4});
+  E.finishInventory(g);return g;
+ }
+ let g=expeditionGame();const duplicate=g.inventory.aiHand[0],before=JSON.stringify(g);
+ assert.equal(E.marginalCollection(g,duplicate),0);
+ assert(E.objectRank(g,duplicate)>2,'A repeated non-priority civilization/domain is not the priority domain');
+ const demand=E.regionOpportunities(g);assert(demand[1]>demand[3]&&demand[3]>demand[2]);
+ const d=E.proposeDeploy(g);assert.equal(JSON.stringify(g),before);
+ assert.deepEqual([d.region,d.slot,d.cost],[1,'entry',2]);
+ assert.deepEqual(d.payment.cards.map(c=>c.id),[duplicate.id]);assert.equal(d.payment.prestige,0);
+ E.placeAgent(g,d.region,d.slot);assert.equal(g.aiPrestige,4);assert.equal(g.aiPool,1);assert.equal(g.inventory.aiPool[0].id,duplicate.id);
+ assert(E.validateInventory(g));assert(E.validateDeck(g));
+ for(const expected of [[0,'prestige'],[0,'cash'],[3,'entry']]){
+  g.deployDone=false;g.aiPrestige+=2;g.aiScore+=4;g.youScore+=4;
+  const d=E.proposeDeploy(g);assert.deepEqual([d.region,d.slot],expected);E.placeAgent(g,d.region,d.slot);
+ }
+ assert.equal(E.archBonus(g,'ai'),15);assert.equal(E.tokensUsed(g,'ai'),6);
+ // Owning Greek and Roman Architecture changes potential access (even when held).
+ g=expeditionGame();for(const civ of ['Greek','Roman'])E.addObject(g,'aiHand',{civ,domain:'Architecture',value:3});
+ assert(E.regionOpportunities(g)[3]>E.regionOpportunities(g)[1]);
+ g.arch[0].ai={entry:true,mid:'prestige',final:'vp',order:1};assert.equal(E.proposeDeploy(g).region,3);
+ // Exact VP and Rival bonus for the first valid three-civilization domain.
+ g=expeditionGame();E.addObject(g,'aiMuseum',{civ:'Greek',domain:'Architecture',value:2});
+ assert.equal(E.marginalCollection(g,{civ:'Roman',domain:'Architecture',value:1}),13);
+ assert.equal(E.marginalCollection(g,{civ:'Greek',domain:'Architecture',value:5}),0);
+ E.addObject(g,'aiMuseum',{civ:'Mayan',domain:'Architecture',value:2});E.addObject(g,'aiMuseum',{civ:'Mayan',domain:'Agriculture',value:2});
+ assert.equal(E.marginalCollection(g,{civ:'Mayan',domain:'Architecture',value:2}),11,'Third own-civilization object still qualifies even if the domain is duplicated');
+ assert.equal(E.collectionGain(g,'Architecture',6),8);
+ // Endgame: direct VP beats access; never spend markers illegally.
+ g=expeditionGame();g.finalRound='ai';g.aiPrestige=6;
+ assert.equal(E.proposeDeploy(g),null);
+ g.arch[0].ai.mid='prestige';assert.equal(E.proposeDeploy(g).slot,'vp');
+ g.arch[1].ai={entry:true,mid:'access',final:'cash',order:1};g.arch[2].ai={entry:true,mid:'prestige',final:null,order:0};g.arch[3].ai.entry=true;
+ assert.equal(E.tokensUsed(g,'ai'),9);assert.equal(E.proposeDeploy(g),null);
+ g=expeditionGame();g.headline='no-deploy';assert.equal(E.proposeDeploy(g),null);
+ g.headline='extra-cost';assert.equal(E.proposeDeploy(g).cost,3);
+ console.log('Passed corrected domain reference, every collection score, duplicate marginal VP, dynamic Europe/America/Asia route, exact payment, held-card coverage, final-round and marker limits.');
+}
+
+// Collection investments must justify giving up Prestige and useful objects.
+{
+ const g=E.newGame({mode:'advanced',enhanced:true,rival:0,difficulty:'standard'});
+ E.beginInventory(g);E.finishInventory(g);g.active='ai';g.phase='experts';g.aiPrestige=4;g.finalRound='ai';
+ assert.equal(E.expertPlan(g,[{category:'Architecture',cost:4}]),null,'No chance to form a collection');
+ for(const civ of ['Incan','Greek'])E.addObject(g,'aiMuseum',{civ,domain:'Architecture',value:2});
+ const expert=E.expertPlan(g,[{category:'Architecture',cost:4}]);assert(expert);assert.equal(expert.benefit,9);
+ g.phase='pool';g.marketEnabled=true;g.aiPrestige=1;E.addObject(g,'aiHand',{civ:'Roman',domain:'Architecture',value:5});
+ assert.equal(E.poolObjectPlan(g,{civ:'Roman',market:true,value:5},'you'),null,'Do not exchange a useful masterpiece for an inferior object');
+ console.log('Passed collection-investment profitability, Expert qualification and poor-value pool rejection.');
 }
