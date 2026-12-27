@@ -210,3 +210,32 @@ assert.equal(state().phase,'deploy');assert.equal(state().aiPrestige,5);assert.e
 click('deploy',{region:1,slot:'prestige'});assert.equal(state().phase,'market');assert.equal(state().aiPrestige,2);assert.equal(state().current,expertFirstAction);
 click('next');finishRival();
 console.log('Passed expert-first discount applied to the same turn’s expedition.');
+
+// Inventory onboarding and acquisition use the same compact cascading form.
+{
+ set('enhanced','').checked=true;setup('advanced',true,true);
+ assert.match(ids.app.innerHTML,/Register one starting object from each continent/);
+ function enterCard(prefix,region,civ,domain,value){
+  set(prefix+'Type','base');set(prefix+'Region',region);set(prefix+'Civ',civ);set(prefix+'Domain',domain);set(prefix+'Value',value);
+ }
+ for(const [region,civ] of [[0,'Mayan'],[1,'Roman'],[2,'Phoenician'],[3,'Japanese']]){
+  enterCard('inv',region,civ,'Culture',3);click('inventory-add');
+ }
+ assert.match(ids.app.innerHTML,/4 of 4 entered/);click('inventory-finish');
+ assert.equal(state().aiHand,4);assert(E.validateInventory(state()));assert.equal(state().aiScore,0);
+ enterCard('take',1,'Roman','Architecture',5);click('take');
+ assert.equal(state().aiHand,5);assert.equal(state().inventory.aiHand.at(-1).value,5);
+ assert.equal(state().youPrestige,1);assert(E.validateInventory(state()));assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.inventory.aiHand.length,5);
+ click('undo');assert.equal(state().aiHand,4);
+ set('enhanced','').checked=false;startRival('advanced',true,true);
+ state().enhanced=true;state().aiScore=9;state().aiPrestige=4;vm.runInContext('render()',context);
+ click('panel',{panel:'inventory'});click('inventory-start');assert.match(ids.app.innerHTML,/Registration does not change VP or Prestige/);
+ set('inventoryZone','aiHand');enterCard('inv',1,'Roman','Architecture',5);click('inventory-add');
+ set('inventoryZone','aiMuseum');enterCard('inv',1,'Roman','Culture',2);click('inventory-add');
+ click('inventory-finish');assert.equal(state().aiScore,9);assert.equal(state().aiPrestige,4);assert.equal(state().aiMuseum,1);assert.equal(state().aiHand,1);
+ assert(E.validateInventory(state()));state().phase='exhibit';rig(2);E.draw(state());vm.runInContext('render()',context);
+ assert.match(ids.app.innerHTML,/Roman · Architecture · 5/);click('tracked-exhibit',{id:state().inventory.aiHand[0].id});
+ assert.equal(state().aiScore,14);assert.equal(state().aiPrestige,5);assert.equal(state().aiHand,0);assert.equal(state().aiMuseum,2);
+ assert.match(ids.app.innerHTML,/Exhibition 1 of 2 recorded/);assert(E.validateInventory(state()));click('undo');assert.equal(state().aiHand,1);
+ console.log('Passed shared inventory form, starting registration, exact exploration, local save, migrated game scoring, exhibition receipt and undo.');
+}

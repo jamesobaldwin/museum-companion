@@ -67,6 +67,169 @@ function newGame(options,random=Math.random){
  const state={schema:1,mode:options.mode,difficulty:options.difficulty,enhanced:!!options.enhanced,regionPicks:[0,0,0,0],investmentCards:[],aiExperts:[],archEnabled:!!options.arch,marketEnabled:!!options.market,rival,included,deck:shuffle(included,random),discard:[],current:null,round:1,active:'you',phase:'explore',aiScore:0,youScore:0,aiPrestige:0,youPrestige:0,aiHand:4,aiPool:0,aiMuseum:0,exhibited:0,lastExhibitReceipt:null,lastPoolReceipt:null,poolPurchaseCount:0,marketReceipt:null,marketBought:false,deployDone:false,arch,headline:'none',marketClosed:false,marketModifier:0,history:[],logs:[],aiMarketExhibited:0,aiMarketDiscarded:[],aiMarketFavours:0,finished:false,finalRound:null};
  initPriorityDeck(state,random);return state;
 }
+// Physical-card ledger. The printed title is unnecessary: equivalent attributes
+// are interchangeable but each physical object has its own stable session ID.
+const zones=['aiHand','aiMuseum','aiPool'];
+const civilizations=regions.map((_,i)=>rivals.filter(r=>r.region===i).map(r=>r.name));
+const tracked=s=>!!s.inventory;
+const zoneAllowed=(s,z)=>zones.includes(z)&&(z!=='aiPool'||s.mode==='advanced');
+function normaliseCard(c){
+ const civ=c.civ&&c.civ!=='None'?(c.civ==='Inca'?'Incan':c.civ):null,domain=c.domain&&c.domain!=='None'?c.domain:null,value=Number(c.value),market=!!c.market;
+ const region=civ?rivals.find(r=>r.name===civ)?.region:null;
+ if(!Number.isInteger(value)||value<1||value>5||civ&&region===undefined||domain&&!domains.includes(domain)||(!market&&(!civ||!domain))||(market&&!!civ===!!domain))throw Error('Choose the printed civilization, domain and value (Black Market objects have only one category).');
+ if(civ&&c.region!=null&&c.region!==''&&Number(c.region)!==region)throw Error('Civilization does not belong to this continent.');
+ return {civ,domain,value,region,market};
+}
+function emptyInventory(){return {aiHand:[],aiMuseum:[],aiPool:[],nextId:1};}
+function validateInventory(s){
+ const inv=s.inventory,d=s.inventoryDraft;
+ if(d){
+  if(inv||!zones.every(z=>Array.isArray(d[z])))return false;
+  if(d.starting&&(d.aiHand.length>4||d.aiMuseum.length||d.aiPool.length||d.aiHand.some(c=>c.market)||new Set(d.aiHand.map(c=>c.region)).size!==d.aiHand.length))return false;
+  if(!validateInventory({...s,inventoryDraft:null,inventory:d,...Object.fromEntries(zones.map(z=>[z,d[z].length]))}))return false;
+ }
+ if(!inv)return true;
+ try{
+  const all=zones.flatMap(z=>{if(!Array.isArray(inv[z])||s[z]!==inv[z].length||(!zoneAllowed(s,z)&&inv[z].length))throw Error();return inv[z];});
+  return Number.isInteger(inv.nextId)&&inv.nextId>0&&new Set(all.map(c=>c.id)).size===all.length&&all.every(c=>Number.isInteger(c.id)&&c.id>0&&c.id<inv.nextId&&JSON.stringify(normaliseCard(c))===JSON.stringify({civ:c.civ,domain:c.domain,value:c.value,region:c.region,market:c.market}));
+ }catch{return false;}
+}
+function syncInventory(s){
+ for(const z of zones)s[z]=s.inventory[z].length;
+ s.aiMarketExhibited=s.inventory.aiMuseum.filter(c=>c.market).length;
+ s.aiMarketDiscarded=s.inventory.aiPool.filter(c=>c.market).map(c=>c.value);
+}
+function addToInventory(inv,z,card){
+ const c={...normaliseCard(card),id:inv.nextId++};inv[z].push(c);return c;
+}
+function beginInventory(s,starting=false){
+ if(s.inventory)return;
+ if(!s.inventoryDraft)s.inventoryDraft={...emptyInventory(),starting:!!starting};
+}
+function draftCard(s,z,card){
+ const d=s.inventoryDraft;if(!d||!zoneAllowed(s,z))throw Error('Start inventory registration first.');
+ const c=normaliseCard(card);
+ if(c.market&&!s.marketEnabled)throw Error('Black Market is not enabled.');
+ if(d.starting&&(z!=='aiHand'||c.market||d.aiHand.some(x=>x.region===c.region)))throw Error('Register one starting object from each continent.');
+ return addToInventory(d,z,c);
+}
+function finishInventory(s){
+ const d=s.inventoryDraft;if(!d)throw Error('No inventory registration in progress.');
+ if(d.starting&&(d.aiHand.length!==4||d.aiMuseum.length||d.aiPool.length))throw Error('Register all four starting objects.');
+ s.inventory={aiHand:d.aiHand,aiMuseum:d.aiMuseum,aiPool:d.aiPool,nextId:d.nextId};delete s.inventoryDraft;
+ s.investmentCards=[];syncInventory(s);
+}
+function discardDraftCard(s,z,id){
+ const d=s.inventoryDraft;if(!d||!zoneAllowed(s,z))throw Error('No inventory registration.');
+ const i=d[z].findIndex(c=>c.id===id);if(i<0)throw Error('Card not found.');d[z].splice(i,1);
+}
+function addObject(s,z,card){
+ if(!tracked(s)||!zoneAllowed(s,z))throw Error('Choose a valid inventory location.');
+ const c=normaliseCard(card);if(c.market&&!s.marketEnabled)throw Error('Black Market is not enabled.');
+ const result=addToInventory(s.inventory,z,c);syncInventory(s);return result;
+}
+function transferObject(s,from,to,id){
+ if(!tracked(s)||!zoneAllowed(s,from)||to!=='external'&&!zoneAllowed(s,to)||from===to)throw Error('Choose a valid card movement.');
+ const a=s.inventory[from],i=a.findIndex(c=>c.id===id);if(i<0)throw Error('Card no longer in '+from+'.');
+ const [c]=a.splice(i,1);if(to!=='external')s.inventory[to].push(c);syncInventory(s);return c;
+}
+const cardLabel=c=>[c.civ,c.domain,c.market?'Black Market':null,c.value].filter(x=>x!=null).join(' · ');
+function collectionSize(s,category,museum=s.inventory?.aiMuseum||[],includeExperts=true){
+ const base=rivals.some(r=>r.name===category)?museum.filter(c=>c.civ===category).length:new Set(museum.filter(c=>c.domain===category).map(c=>c.civ||'market:'+c.id)).size;
+ return base+(includeExperts?(s.aiExperts||[]).filter(x=>x.category===category).length:0);
+}
+function improves(s,c,category,museum){
+ if(c.civ===category)return true;
+ return c.domain===category&&(!c.civ||!museum.some(x=>x.domain===category&&x.civ===c.civ));
+}
+function usefulCollection(s,c,museum=s.inventory?.aiMuseum||[]){
+ return [c.civ,c.domain].filter(Boolean).some(k=>improves(s,c,k,museum)&&collectionSize(s,k,museum)>=2);
+}
+function objectRank(s,c,museum=s.inventory?.aiMuseum||[]){
+ const r=rivals[s.rival];
+ if(c.civ===r.name)return 0;
+ if(improves(s,c,r.d1,museum))return 1;
+ if(improves(s,c,r.d2,museum))return 2;
+ if(usefulCollection(s,c,museum))return 3;
+ return c.region===r.region?4:5;
+}
+function objectFit(s,c,museum){
+ return [c.civ,c.domain].filter(Boolean).reduce((n,k)=>n+(improves(s,c,k,museum)?Math.min(7,collectionSize(s,k,museum))+1:0),0);
+}
+function sortForExhibit(s,cards,museum=s.inventory?.aiMuseum||[]){
+ return cards.slice().sort((a,b)=>objectRank(s,a,museum)-objectRank(s,b,museum)||b.value-a.value||objectFit(s,b,museum)-objectFit(s,a,museum)||(a.id||0)-(b.id||0));
+}
+function exhibitPlan(s,n=s.current==null?Math.min(2,s.aiHand):Math.max(0,actions[s.current].exhibit-s.exhibited)){
+ if(!tracked(s))return [];
+ const hand=s.inventory.aiHand.slice(),museum=s.inventory.aiMuseum.slice(),chosen=[];
+ for(let i=0;i<n&&hand.length;i++){const c=sortForExhibit(s,hand,museum)[0];chosen.push(c);museum.push(c);hand.splice(hand.findIndex(x=>x.id===c.id),1);}
+ return chosen;
+}
+function recordTrackedExhibit(s,id){
+ if(s.active!=='ai'||s.phase!=='exhibit'||s.current==null)throw Error('No regular exhibition available.');
+ const planned=exhibitPlan(s)[0];if(!planned||planned.id!==id)throw Error('Exhibit the recommended object.');
+ const c=transferObject(s,'aiHand','aiMuseum',id);s.aiScore+=c.value;if(c.value===5)s.aiPrestige++;s.exhibited++;
+ return c;
+}
+function discardOrder(s,cards=s.inventory?.aiHand||[]){
+ const r=rivals[s.rival],museum=s.inventory?.aiMuseum||[];
+ const regional=c=>c.region===null?4:r.discard.indexOf(c.region);
+ return cards.slice().sort((a,b)=>objectRank(s,b,museum)-objectRank(s,a,museum)||regional(a)-regional(b)||a.value-b.value||objectFit(s,a,museum)-objectFit(s,b,museum)||a.id-b.id);
+}
+function spendableCards(s){if(!tracked(s))return [];const locked=new Set(exhibitPlan(s).map(c=>c.id));return discardOrder(s,s.inventory.aiHand.filter(c=>!locked.has(c.id)));}
+function spendableTotal(s){return s.aiPrestige+spendableCards(s).reduce((n,c)=>n+c.value,0);}
+function reservedDeployment(s){
+ const t=archTarget(s);if(!s.enhanced||!t||futureRivalTurns(s)<=0||(s.priorityCurrent!=null&&investmentAhead(s,'deploy')))return 0;
+ return tracked(s)?Math.min(t.cost,spendableTotal(s)):0;
+}
+function purchasePlan(s,cost){
+ return tracked(s)?investmentPlan(s,cost,0,{reserveTotal:reservedDeployment(s)}):investmentPlan(s,cost,investmentReserve(s));
+}
+function relevantObject(s,c){return objectRank(s,c)<=2||usefulCollection(s,c);}
+function poolObjectPlan(s,c,from){
+ if(!tracked(s)||s.mode!=='advanced'||!relevantObject(s,c))return null;
+ const fee=from==='you'?1:0;if(s.aiPrestige<fee)return null;
+ const payment=investmentPlan(s,c.value,0,{cashLimit:from==='ai'?0:s.aiPrestige-fee,ignoreExhibit:true});
+ return payment?{card:c,from,fee,payment}:null;
+}
+function ownPoolPlan(s){
+ if(!tracked(s))return null;
+ for(const c of sortForExhibit(s,s.inventory.aiPool)){const p=poolObjectPlan(s,c,'ai');if(p)return p;}return null;
+}
+function trackedPoolPurchase(s,from,input){
+ if(!tracked(s)||s.active!=='ai'||s.phase!=='pool'||s.mode!=='advanced')throw Error('No Common Pool transaction available.');
+ const card=from==='ai'?s.inventory.aiPool.find(c=>c.id===input):normaliseCard(input);
+ if(!card||card.market&&!s.marketEnabled||!['ai','you'].includes(from))throw Error('Choose a valid object.');
+ const choice=poolObjectPlan(s,card,from);if(!choice)throw Error('Object does not improve a useful collection or is not affordable.');
+ // Pay with specific objects, transferring them to the correct owner.
+ for(const c of choice.payment.cards)transferObject(s,'aiHand',from==='ai'?'aiPool':'external',c.id);
+ const cost=choice.fee+choice.payment.prestige;s.aiPrestige-=cost;if(from==='you')s.youPrestige+=cost;
+ if(from==='ai')transferObject(s,'aiPool','aiMuseum',card.id);else addObject(s,'aiMuseum',card);
+ s.aiScore+=card.value;if(card.value===5)s.aiPrestige++;
+ const number=(s.poolPurchaseCount||0)+1,covered=choice.payment.cards.reduce((n,c)=>n+c.value,0);
+ s.poolPurchaseCount=number;return s.lastPoolReceipt={number,from,value:card.value,card,cards:choice.payment.cards.length,paidCards:choice.payment.cards,covered,fee:choice.fee,extra:choice.payment.prestige,cost};
+}
+function playerTrackedPurchase(s,ids,payments){
+ if(!tracked(s)||s.active!=='you'||s.phase!=='player'||s.mode!=='advanced')throw Error('No Common Pool purchase available.');
+ if(!ids.length||new Set(ids).size!==ids.length)throw Error('Choose the purchased objects.');
+ const objects=ids.map(id=>s.inventory.aiPool.find(c=>c.id===id));if(objects.some(c=>!c))throw Error('One purchased object is no longer in the rival pool.');
+ const incoming=payments.map(normaliseCard);if(incoming.some(c=>c.market&&!s.marketEnabled))throw Error('Black Market is not enabled.');
+ const value=objects.reduce((n,c)=>n+c.value,0),covered=incoming.reduce((n,c)=>n+c.value,0),fee=objects.length,extra=Math.max(0,value-covered),cost=fee+extra,masterpieces=objects.filter(c=>c.value===5).length;
+ if(s.youPrestige<cost)throw Error('Not enough Prestige for the fee and purchase.');
+ for(const c of objects)transferObject(s,'aiPool','external',c.id);
+ for(const c of incoming)addObject(s,'aiPool',c);
+ s.youPrestige-=cost;s.aiPrestige+=cost;s.youScore+=value;s.youPrestige+=masterpieces;
+ const number=(s.youPoolPurchases||0)+1;s.youPoolPurchases=number;
+ return s.lastYouPoolReceipt={value,objects:objects.map(c=>c.value),objectDetails:objects,masterpieces,payments:incoming.map(c=>c.value),paymentDetails:incoming,covered,fee,extra,cost,number};
+}
+function collectionEstimate(s){
+ if(!tracked(s))return null;
+ const civTable=[0,0,0,1,3,5,9,13,17,22,28,35,43,52,62,73,85],domTable=[0,0,0,5,7,11,17,25];
+ const rows=[...rivals.map(r=>r.name),...domains].map((k,i)=>{const count=collectionSize(s,k),table=i<rivals.length?civTable:domTable;return {category:k,count,points:table[Math.min(count,table.length-1)]};});
+ const r=rivals[s.rival],bonuses=[r.name,r.d1,r.d2].map((k,i)=>({category:k,points:[10,8,5][i],qualifies:collectionSize(s,k)>=3}));
+ return {rows,total:rows.reduce((n,x)=>n+x.points,0),bonuses};
+}
+
 // Older sessions did not track pool/museum counts. Never fabricate totals.
 function countChange(s,key,n){
  if(!Number.isInteger(s[key]))return;
@@ -74,6 +237,7 @@ function countChange(s,key,n){
  s[key]+=n;
 }
 function moveObjects(s,from,to,n){
+ if(tracked(s))throw Error('Select the specific inventory objects instead.');
  const zones=['external','aiHand','aiPool','aiMuseum'];
  if(!zones.includes(from)||!zones.includes(to)||from===to||!Number.isInteger(n)||n<1)throw Error('Choose different card locations and a positive quantity.');
  if(s.mode==='normal'&&(from==='aiPool'||to==='aiPool'))throw Error('The rival has no Common Pool in Normal mode.');
@@ -84,6 +248,7 @@ function moveObjects(s,from,to,n){
  if(from==='aiHand'||to==='aiHand')s.investmentCards=[];
 }
 function playerPoolPurchase(s,objects,payments){
+ if(tracked(s))throw Error('Select the specific inventory objects instead.');
  if(s.mode!=='advanced'||s.active!=='you'||s.phase!=='player')throw Error('Purchase from the rival Common Pool during your actions in Advanced mode.');
  const values=Array.isArray(objects)?objects:[objects],valid=v=>Number.isInteger(v)&&v>=1&&v<=5;
  if(!values.length||!values.every(valid)||!Array.isArray(payments)||!payments.every(valid))throw Error('Check the purchased and payment card values.');
@@ -161,8 +326,22 @@ function archTarget(s){
 // Payment candidates are user-reported unprotected physical reserve cards. Retain
 // at least two objects for the forthcoming regular exhibition. Find a feasible
 // subset before spending Prestige; then minimize overpayment and card count.
-function investmentPlan(s,cost,reserve=0){
+function investmentPlan(s,cost,reserve=0,opts={}){
  if(!Number.isInteger(cost)||cost<0)return null;
+ if(tracked(s)){
+  const cards=opts.ignoreExhibit?discardOrder(s):spendableCards(s),cash=Math.max(0,Math.min(s.aiPrestige-reserve,opts.cashLimit??Infinity)),total=cards.reduce((n,c)=>n+c.value,0)+s.aiPrestige;
+  const dp=new Map([[0,{cards:[],loss:0}]]),museum=s.inventory.aiMuseum;
+  for(const c of cards){
+   const loss=(5-objectRank(s,c,museum))*10+objectFit(s,c,museum);
+   for(const [sum,chosen] of [...dp].reverse()){
+    const next=sum+c.value;if(next>cost+4)continue;
+    const candidate={cards:[...chosen.cards,c],loss:chosen.loss+loss},old=dp.get(next);
+    if(!old||candidate.loss<old.loss||candidate.loss===old.loss&&candidate.cards.length<old.cards.length)dp.set(next,candidate);
+   }
+  }
+  const plans=[];for(const [sum,choice] of dp){const prestige=Math.max(0,cost-sum);if(prestige<=cash&&total-sum-prestige>=(opts.reserveTotal||0))plans.push({cost,prestige,cards:choice.cards,overpay:Math.max(0,sum-cost),loss:choice.loss});}
+  return plans.sort((a,b)=>a.prestige-b.prestige||a.overpay-b.overpay||a.loss-b.loss||a.cards.length-b.cards.length)[0]||null;
+ }
  const cards=(s.investmentCards||[]).map((c,i)=>({...c,i})).sort((a,b)=>rivals[s.rival].discard.indexOf(a.region)-rivals[s.rival].discard.indexOf(b.region)||a.value-b.value||a.i-b.i);
  const max=Math.max(0,Math.min(s.aiHand-2,cards.length)),cash=Math.max(0,s.aiPrestige-reserve),dp=Array.from({length:max+1},()=>new Map());
  dp[0].set(0,[]);
@@ -180,6 +359,11 @@ function investmentReserve(s){
 }
 function applyInvestment(s,plan){
  if(!plan||plan.prestige>s.aiPrestige||plan.cards.length>s.aiHand)throw Error('Investment is not affordable.');
+ if(tracked(s)){
+  if(new Set(plan.cards.map(c=>c.id)).size!==plan.cards.length||plan.cards.some(c=>!s.inventory.aiHand.some(x=>x.id===c.id&&x.value===c.value)))throw Error('Payment objects changed; recalculate.');
+  for(const c of plan.cards)transferObject(s,'aiHand',s.mode==='advanced'?'aiPool':'external',c.id);
+  s.aiPrestige-=plan.prestige;return plan;
+ }
  const remaining=(s.investmentCards||[]).slice();
  for(const c of plan.cards){if(!remaining[c.i]||remaining[c.i].region!==c.region||remaining[c.i].value!==c.value)throw Error('Payment cards changed; recalculate.');}
  for(const i of plan.cards.map(c=>c.i).sort((a,b)=>b-a))remaining.splice(i,1);
@@ -217,13 +401,13 @@ function expertEvaluation(s,offers){
   // A new discount can lower the cash reserve for the next expedition.
   const sim=JSON.parse(JSON.stringify(s));
   if(e){sim.aiExperts??=[];sim.aiExperts.push({category:e.id,cost:o.cost});}
-  const payment=investmentPlan(s,o.cost,investmentReserve(sim));
-  if(!payment)return {...item,reason:'Cannot afford after protecting expedition funds and two objects.'};
+  const payment=tracked(s)?purchasePlan(sim,o.cost):investmentPlan(s,o.cost,investmentReserve(sim));
+  if(!payment)return {...item,reason:tracked(s)?'Cannot afford after reserving planned exhibitions and expedition funds.':'Cannot afford after protecting expedition funds and two objects.'};
   if(!e)return {...item,payment,reason:'Matches a Rival collection priority.'};
   applyInvestment(sim,payment);
   const forecast=expeditionForecast(sim);
   // Do not sacrifice a planned deployment in any region for a side purchase.
-  const harmsPlan=base.counts.some((n,j)=>forecast.counts[j]<n);
+  const harmsPlan=tracked(s)?(base.placements.length>0&&!forecast.placements.some(p=>p.region===base.placements[0].region&&p.slot===base.placements[0].slot)):base.counts.some((n,j)=>forecast.counts[j]<n);
   if(e.kind==='regional'){
    const current=deployedCount(s,e.region),planned=forecast.counts[e.region],net=2*(current+planned)-o.cost;
    const reason=current+' deployed + '+planned+' projected in '+regions[e.region]+' = '+(2*(current+planned))+' VP; net '+(net>0?'+':'')+net+'.';
@@ -274,6 +458,7 @@ function archBonus(s,who){return s.arch.reduce((n,x)=>n+(x[who].final?(x[who].or
 // Purchases from another curator transfer both access fee and any Prestige
 // used for the price directly to that curator. Own-pool exchanges use cards.
 function buyFromPool(s,from,value,cards,covered){
+ if(tracked(s))throw Error('Select the specific inventory objects instead.');
  if(s.active!=='ai'||s.mode!=='advanced'||s.phase!=='pool')throw Error('No Common Pool transaction available.');
  if(!['you','ai'].includes(from))throw Error('Choose a Common Pool.');
  if(!Number.isInteger(value)||value<1||value>5||!Number.isInteger(cards)||cards<0||!Number.isInteger(covered)||covered<0||cards>s.aiHand||(!cards&&covered)||cards&&(covered<cards||covered>cards*5))throw Error('Check the number and value of payment cards.');
@@ -299,6 +484,6 @@ function rivalMarketCost(s,value,position){return marketCost(value,position,s.ma
 function marketExpertReward(s){return Number(hasExpert(s,'market-prestige'))}
 function marketPenalty(favours,exhibited,discarded){return favours+exhibited+discarded.length<4?0:favours+exhibited+discarded.reduce((a,b)=>a+Number(b),0)}
 function validateDeck(s){let ids=[...s.deck,...s.discard,...(s.current===null?[]:[s.current])];return ids.length===s.included.length&&new Set(ids).size===ids.length&&s.included.every(x=>ids.includes(x))}
-const engine={regions,domains,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,priorityOrders,priorityCards,initPriorityDeck,validatePriorityDeck,drawPriority,discardPriority,investmentOrder,investmentAhead,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,archTarget,investmentPlan,investmentReserve,applyInvestment,expansionExperts,expertEnabled,expertLabel,hasExpert,expertBonus,deployedCount,expeditionForecast,futureRivalTurns,expertEvaluation,expertPlan,proposeDeploy,placeAgent,archBonus,buyFromPool,marketEligibility,marketCost,rivalMarketCost,marketExpertReward,marketPenalty,validateDeck,countChange,moveObjects,playerPoolPurchase,playerBorrow};
+const engine={regions,domains,civilizations,tracked,normaliseCard,validateInventory,beginInventory,draftCard,finishInventory,discardDraftCard,addObject,transferObject,cardLabel,collectionSize,objectRank,exhibitPlan,recordTrackedExhibit,discardOrder,spendableCards,spendableTotal,reservedDeployment,purchasePlan,poolObjectPlan,ownPoolPlan,trackedPoolPurchase,playerTrackedPurchase,collectionEstimate,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,priorityOrders,priorityCards,initPriorityDeck,validatePriorityDeck,drawPriority,discardPriority,investmentOrder,investmentAhead,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,archTarget,investmentPlan,investmentReserve,applyInvestment,expansionExperts,expertEnabled,expertLabel,hasExpert,expertBonus,deployedCount,expeditionForecast,futureRivalTurns,expertEvaluation,expertPlan,proposeDeploy,placeAgent,archBonus,buyFromPool,marketEligibility,marketCost,rivalMarketCost,marketExpertReward,marketPenalty,validateDeck,countChange,moveObjects,playerPoolPurchase,playerBorrow};
 if(typeof module!=='undefined')module.exports=engine;else root.Engine=engine;
 })(typeof globalThis!=='undefined'?globalThis:this);

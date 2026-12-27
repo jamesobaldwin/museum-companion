@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.0 — 2026-12-27
+
+- Shared cascading object-registration form and persistent exact rival inventory, including starting hand onboarding and one-time migration of existing saves.
+- Automatically plan exhibitions, discards, specific payment cards, and combined card/Prestige reserves; use actual collection membership for acquisitions and spending.
+- Record individual Black Market objects and both directions of Common Pool transfers; editable collection scoring estimate and inventory corrections.
+- Added starting-hand, migration, combined budget, precise transfer, UI receipt, save and undo tests. Preserve official and legacy count-only paths.
+
 ## v0.5.0 — 2026-12-27
 
 - Independent 24-card spending-priority deck (four copies of each of six permutations), drawn with the Action card immediately after rival Exploration in Strategic mode. Display the chosen order and allowances; filter disabled expansions.

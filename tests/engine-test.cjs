@@ -144,3 +144,31 @@ assert.equal(E.investmentReserve(budget),0);
 const currentPlan=E.expertPlan(budget,ida);assert.equal(currentPlan.planned,1);assert.equal(currentPlan.net,2);
 budget.phase='market';budget.finalRound=null;budget.youScore=10;budget.aiScore=10;assert.equal(E.investmentReserve(budget),6,'Reserve next expedition cost after deployment step');
 console.log('Passed 24 independent priorities, all permutations, exhaustion and recycle, inactive categories, and current-turn Expert forecast.');
+
+{
+// The inventory is the single source of truth for all tracked card movements.
+const trackedGame=E.newGame({mode:'advanced',enhanced:true,arch:true,market:true,rival:0,difficulty:'standard'});
+const obj=(civ,domain,value)=>({civ,domain,value});
+E.beginInventory(trackedGame,true);
+E.draftCard(trackedGame,'aiHand',obj('Mayan','Theology',2));
+assert.throws(()=>E.draftCard(trackedGame,'aiHand',obj('Mayan','Theology',1)),/each continent/);
+for(const civ of ['Roman','Phoenician','Japanese'])E.draftCard(trackedGame,'aiHand',obj(civ,'Culture',3));
+E.finishInventory(trackedGame);assert(E.validateInventory(trackedGame));assert.equal(trackedGame.aiHand,4);assert.equal(trackedGame.aiScore,0);
+const imported=regionalGame(12,1);E.beginInventory(imported);
+for(const c of [obj('Roman','Culture',4),obj('Roman','Architecture',4),obj('Mayan','Theology',5),obj('Japanese','Warfare',2),obj('Phoenician','Warfare',2),obj('Greek','Culture',1)])E.draftCard(imported,'aiHand',c);
+E.finishInventory(imported);assert.equal(imported.aiScore,12);assert.equal(imported.aiPrestige,1);
+const two=imported.deck.find(id=>E.actions[id].exhibit===2);imported.deck=imported.deck.filter(id=>id!==two);imported.current=two;
+assert.equal(E.spendableTotal(imported),11);assert.equal(E.reservedDeployment(imported),6);
+const reserved=E.exhibitPlan(imported).map(c=>c.id);
+const purchase=E.purchasePlan(imported,4);assert(purchase);assert(purchase.cards.every(c=>!reserved.includes(c.id)));assert(E.expertPlan(imported,[{category:'Roman',cost:4}]));
+E.applyInvestment(imported,purchase);assert(E.validateInventory(imported));assert.deepEqual(E.exhibitPlan(imported).map(c=>c.id),reserved);assert(E.investmentPlan(imported,6));assert.equal(imported.aiPool,purchase.cards.length);
+imported.phase='exhibit';const beforeVP=imported.aiScore;const first=E.recordTrackedExhibit(imported,reserved[0]);assert.equal(imported.aiScore,beforeVP+first.value);assert(E.validateInventory(imported));
+const cp=E.newGame({mode:'advanced',enhanced:true,market:true,rival:0,difficulty:'standard'});E.beginInventory(cp);
+E.draftCard(cp,'aiHand',obj('Mayan','Theology',2));E.draftCard(cp,'aiMuseum',obj('Roman','Architecture',3));
+E.draftCard(cp,'aiMuseum',obj('Greek','Architecture',3));E.draftCard(cp,'aiPool',obj('Roman','Culture',3));E.finishInventory(cp);
+assert.equal(E.collectionSize(cp,'Architecture'),2);assert.equal(E.collectionSize(cp,'Architecture',[...cp.inventory.aiMuseum,{...obj('Greek','Architecture',3),id:99}]),2);
+cp.active='ai';cp.phase='pool';cp.aiPrestige=2;const receipt=E.trackedPoolPurchase(cp,'you',obj('Roman','Architecture',2));assert.equal(receipt.paidCards.length,1);assert.equal(cp.aiPrestige,1);assert.equal(cp.youPrestige,1);assert.equal(cp.aiScore,2);assert.equal(cp.aiHand,0);assert(E.validateInventory(cp));
+cp.active='you';cp.phase='player';cp.youPrestige=3;const poolId=cp.inventory.aiPool[0].id;E.playerTrackedPurchase(cp,[poolId],[obj('Mayan','Culture',2)]);assert.equal(cp.aiPool,1);assert.equal(cp.inventory.aiPool[0].civ,'Mayan');assert.equal(cp.youScore,3);assert.equal(cp.aiPrestige,3);assert(E.validateInventory(cp));assert.equal(E.collectionSize(cp,'Roman'),2);
+E.addObject(cp,'aiMuseum',{civ:'Roman',domain:null,value:4,market:true});assert.equal(cp.aiMarketExhibited,1);assert.equal(E.collectionEstimate(cp).bonuses[0].qualifies,true);assert(E.validateInventory(cp));
+console.log('Passed starting hand, migration, actual 18-value-plus-1 budget, protected exhibits, exact payments, both Common Pool directions, collection counting and Black Market identity.');
+}
