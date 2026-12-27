@@ -572,26 +572,69 @@ function expeditionForecast(s,horizon=futureRivalTurns(s)){
  }
  return {future,placements,counts:regions.map((_,i)=>placements.filter(p=>p.region===i).length)};
 }
+// Estimate the marginal final-scoring effect of a collection Expert. An Expert
+// counts as one extra collection member, not as a printed-value exhibition.
+// Common Pool objects are not scored until recovered: project at most one
+// compatible, legal exchange using specific cards remaining after recruitment
+// and the known regular exhibitions. Never count its payment objects twice.
+function collectionExpertReturn(s,category,payment){
+ const count=collectionSize(s,category),h=futureRivalTurns(s);
+ const sim=JSON.parse(JSON.stringify(s)),originalPool=new Set(sim.inventory.aiPool.map(c=>c.id));
+ applyInvestment(sim,payment);
+ sim.aiExperts??=[];sim.aiExperts.push({category});
+ const planned=exhibitPlan(sim);
+ for(const c of planned){transferObject(sim,'aiHand','aiMuseum',c.id);sim.exhibited++;}
+ const museum=sim.inventory.aiMuseum,hand=sim.inventory.aiHand;
+ const plannedCount=collectionSize(sim,category)-1;
+ const heldCount=collectionSize(sim,category,h>0?[...museum,...hand]:museum)-1;
+ const immediate=collectionGain(s,category,count),plannedGain=collectionGain(s,category,plannedCount);
+ let poolCount=heldCount,poolObject=null;
+ if(s.mode==='advanced'&&hand.length){
+  // The Expert itself can unlock relevance for an exchange. Subtract its
+  // contribution when calculating the projected count without the Expert.
+  for(const c of sim.inventory.aiPool){
+   if(!originalPool.has(c.id)||!improves(sim,c,category,museum))continue;
+   const exchange=poolObjectPlan(sim,c,'ai');if(!exchange)continue;
+   const remaining=hand.filter(x=>!exchange.payment.cards.some(p=>p.id===x.id));
+   const projected=collectionSize(sim,category,[...museum,c,...(h>0?remaining:[])])-1;
+   if(projected>poolCount){poolCount=projected;poolObject=c;}
+  }
+ }
+ const growth=h>0&&heldCount<2?collectionPotential(s,category,heldCount)*Math.min(1,h/2):0;
+ const gross=Math.max(immediate,plannedGain,0.8*collectionGain(s,category,heldCount),growth,poolObject?0.7*collectionGain(s,category,poolCount):0);
+ return {count,plannedCount,heldCount,poolCount,poolObject,immediate,gross,benefit:gross-paymentOpportunityTotal(s,payment)};
+}
 function expertEvaluation(s,offers){
  const goals=[rivals[s.rival].name,rivals[s.rival].d1,rivals[s.rival].d2],base=expeditionForecast(s),early=Math.max(s.aiScore,s.youScore)<35;
  return offers.map((o,i)=>{
   const cost=expertRecruitCost(s,o.cost),item={...o,printedCost:o.cost,cost,i,label:expertLabel(o.category),rank:goals.indexOf(o.category),benefit:0,payment:null,reason:''};
-  const e=expansionExperts.find(x=>x.id===o.category);
-  if(!e&&item.rank===-1)return {...item,reason:'Not a priority Expert.'};
+  const e=expansionExperts.find(x=>x.id===o.category),isCollection=domains.includes(o.category)||rivals.some(r=>r.name===o.category);
+  if(!e&&!isCollection)return {...item,reason:'No supported Expert selected.'};
+  if(!e&&item.rank===-1&&!tracked(s))return {...item,reason:'Register the rival inventory to evaluate off-priority Experts.'};
   if(e&&(!expertEnabled(s,e)||hasExpert(s,e.id)))return {...item,reason:'Expansion inactive or Expert already recruited.'};
+  if(!e&&tracked(s)){
+   // Evaluate each affordable payment alternative: spending the very object
+   // that makes this collection viable can invalidate an apparent bargain.
+   const priorityRank=item.rank===-1?3:item.rank;
+   const plans=investmentOptions(s,cost,0,{reserveTotal:reservedDeployment(s)});
+   if(!plans.length)return {...item,reason:'Cannot afford after reserving planned exhibitions and expedition funds.'};
+   const estimates=plans.map(payment=>{
+    const estimate=collectionExpertReturn(s,o.category,payment);
+    const established=priorityRank<3||Math.max(estimate.count,estimate.plannedCount,estimate.heldCount,estimate.poolCount)>=2;
+    return {payment,estimate,established,worthwhile:established&&estimate.benefit>0};
+   }).sort((a,b)=>Number(b.worthwhile)-Number(a.worthwhile)||b.estimate.benefit-a.estimate.benefit||paymentOpportunityTotal(s,a.payment)-paymentOpportunityTotal(s,b.payment)||a.payment.prestige-b.payment.prestige||a.payment.overpay-b.payment.overpay);
+   const {payment,estimate,established,worthwhile}=estimates[0];
+   const reason=!established?'No viable collection yet.':worthwhile?'Collection scoring justifies recruitment: +'+estimate.immediate+' VP from current exhibits'+(estimate.poolObject?' and a recoverable '+cardLabel(estimate.poolObject)+' in the Common Pool.':'.'):'Estimated collection return does not justify the cost.';
+   // Compare all collection Experts on estimated net value. The actual Rival
+   // bonus is already included in collectionGain; priorities break equal returns.
+   return {...item,...estimate,rank:0,priorityRank,payment:worthwhile?payment:null,reason};
+  }
   // A new discount can lower the cash reserve for the next expedition.
   const sim=JSON.parse(JSON.stringify(s));
   if(e){sim.aiExperts??=[];sim.aiExperts.push({category:e.id,cost});}
   const payment=tracked(s)?purchasePlan(sim,cost):investmentPlan(s,cost,investmentReserve(sim));
   if(!payment)return {...item,reason:tracked(s)?'Cannot afford after reserving planned exhibitions and expedition funds.':'Cannot afford after protecting expedition funds and two objects.'};
-  if(!e){
-   if(!tracked(s))return {...item,payment,reason:'Matches a Rival collection priority.'};
-   const count=collectionSize(s,o.category),held=collectionSize(s,o.category,[...s.inventory.aiMuseum,...s.inventory.aiHand.filter(c=>!payment.cards.some(x=>x.id===c.id))]);
-   const immediate=collectionGain(s,o.category,count),potential=collectionGain(s,o.category,held);
-   const h=futureRivalTurns(s),growth=h>0?collectionPotential(s,o.category,held)*Math.min(1,h/2):0;
-   const benefit=Math.max(immediate,potential*0.8,growth)-paymentOpportunityTotal(s,payment);
-   return {...item,benefit,payment:benefit>0?payment:null,reason:benefit>0?'Collection scoring justifies the purchase.':'Estimated collection return does not justify the cost.'};
-  }
+  if(!e)return {...item,payment,reason:'Matches a Rival collection priority.'};
   applyInvestment(sim,payment);
   const forecast=expeditionForecast(sim);
   // Do not sacrifice a planned deployment in any region for a side purchase.
@@ -610,7 +653,7 @@ function expertEvaluation(s,offers){
  });
 }
 function expertPlan(s,offers){
- return expertEvaluation(s,offers).filter(o=>o.payment).sort((a,b)=>a.rank-b.rank||b.benefit-a.benefit||a.cost-b.cost||a.i-b.i)[0]||null;
+ return expertEvaluation(s,offers).filter(o=>o.payment).sort((a,b)=>a.rank-b.rank||b.benefit-a.benefit||(a.priorityRank??a.rank)-(b.priorityRank??b.rank)||a.cost-b.cost||a.i-b.i)[0]||null;
 }
 function proposeDeploy(s){
  if(s.enhanced){if(s.deployDone||s.headline==='no-deploy')return null;if(tracked(s)){const d=chooseStrategicDeployment(s);return d?.payment?{region:d.region,slot:d.slot,cost:d.cost,payment:d.payment}:null;}const t=archTarget(s),payment=t&&investmentPlan(s,t.cost);return payment?{...t,payment}:null;}

@@ -363,3 +363,38 @@ console.log('Passed starting hand, migration, actual 18-value-plus-1 budget, pro
  assert.equal(E.poolObjectPlan(g,{civ:'Roman',market:true,value:5},'you'),null,'Do not exchange a useful masterpiece for an inferior object');
  console.log('Passed collection-investment profitability, Expert qualification and poor-value pool rejection.');
 }
+
+// Off-priority Experts can build real collections, but not through duplicates
+// or imagined free Common Pool acquisitions. Evaluation never mutates play.
+{
+ function expertGame(){
+  const g=E.newGame({mode:'advanced',enhanced:true,rival:0,difficulty:'standard'});
+  g.active='ai';g.phase='experts';g.aiPrestige=4;
+  g.current=g.deck.find(id=>E.actions[id].exhibit===0);g.deck=g.deck.filter(id=>id!==g.current);
+  E.beginInventory(g);E.finishInventory(g);return g;
+ }
+ function theology(g,civ,zone='aiMuseum'){return E.addObject(g,zone,{civ,domain:'Theology',value:2});}
+ let g=expertGame();theology(g,'Mayan');theology(g,'Celtic');theology(g,'Japanese','aiPool');
+ const offers=[{category:'Theology',cost:4},{category:'Architecture',cost:2}];
+ const before=JSON.stringify(g);let p=E.expertPlan(g,offers);
+ assert.equal(JSON.stringify(g),before);assert.equal(p.category,'Theology');assert.equal(p.immediate,5);assert.equal(p.benefit,1);assert.equal(p.poolObject,null);assert.equal(p.payment.prestige,4);
+ E.addObject(g,'aiHand',{civ:'Incan',domain:'Culture',value:4});E.addObject(g,'aiHand',{civ:'Chinese',domain:'Navigation',value:2});
+ p=E.expertPlan(g,offers);assert.equal(p.category,'Theology');assert.equal(p.poolCount,3);assert.equal(p.poolObject.civ,'Japanese');
+ // A credible third member in the pool can establish viability, but only
+ // when there is an actual means to recover it after recruitment.
+ g=expertGame();g.finalRound='ai';theology(g,'Mayan');theology(g,'Celtic','aiPool');
+ assert.equal(E.expertPlan(g,[{category:'Theology',cost:2}]),null);
+ E.addObject(g,'aiHand',{civ:'Incan',domain:'Culture',value:2});
+ p=E.expertPlan(g,[{category:'Theology',cost:2}]);assert(p);assert.equal(p.poolObject.civ,'Celtic');assert.equal(p.payment.prestige,2);
+ // Two objects from a single civilization count as only one domain member.
+ g=expertGame();theology(g,'Mayan');theology(g,'Mayan');theology(g,'Mayan','aiPool');
+ assert.equal(E.expertPlan(g,[{category:'Theology',cost:1}]),null);
+ // A developed off-priority civilization deserves evaluation too.
+ g=expertGame();g.finalRound='ai';
+ for(let i=0;i<5;i++)E.addObject(g,'aiMuseum',{civ:'Egyptian',domain:'Culture',value:1});
+ p=E.expertPlan(g,[{category:'Egyptian',cost:2}]);assert(p);assert.equal(p.immediate,4);assert.equal(p.benefit,2);
+ assert.equal(E.expertPlan(g,[{category:'Egyptian',cost:4}]),null);
+ E.applyInvestment(g,p.payment);g.aiExperts.push({category:p.category,cost:p.cost});
+ assert.equal(E.collectionSize(g,'Egyptian'),6);assert.equal(E.collectionEstimate(g).total,9);
+ console.log('Passed off-priority Expert selection, distinct-domain collection scoring, affordable pool projections, net return, exact payment and scoring.');
+}

@@ -145,7 +145,7 @@ startRival('advanced',true,true);state().enhanced=true;state().aiPrestige=6;stat
 state().phase='experts';state().investmentCards=[{region:0,value:4}];vm.runInContext('render()',context);
 assert.match(ids.app.innerHTML,/Ida Imeskäya/);assert.match(ids.app.innerHTML,/Katrina Rakovic/);
 for(let i=0;i<3;i++){set('expertCat'+i,i===0?'arch-europe':'None');set('expertCost'+i,i===0?4:'');}
-click('expert-plan');assert.match(ids.app.innerHTML,/2 deployed \+ 1 projected in Europe = 6 VP; net \+2/);
+click('expert-plan');assert.match(ids.app.innerHTML,/Recruit Expert 1: Ida/);assert.doesNotMatch(ids.app.innerHTML,/2 deployed \+ 1 projected/);click('panel',{panel:'help'});assert.match(ids.app.innerHTML,/2 deployed \+ 1 projected in Europe = 6 VP; net \+2/);click('close-panel');
 set('expertCost0',5);assert.throws(()=>click('expert-buy'),/Evaluate the changed display/);set('expertCost0',4);
 click('expert-buy');assert.equal(state().aiExperts[0].category,'arch-europe');assert.equal(state().phase,'market');assert.match(ids.app.innerHTML,/Expert recruited/);
 click('undo');assert.equal(state().phase,'experts');assert.equal(state().aiExperts.length,0);click('expert-buy');
@@ -189,7 +189,7 @@ assert.match(ids.app.innerHTML,/Black Market purchase recorded/);assert.match(id
 click('undo');assert.equal(state().phase,'market');assert.equal(state().aiPrestige,4);assert.equal(state().aiHand,5);selectMarket(5);
 click('next');assert.equal(state().phase,'experts');assert.equal(E.investmentReserve(state()),2);
 for(let i=0;i<3;i++){set('expertCat'+i,i===0?'Roman':'None');set('expertCost'+i,i===0?2:'');}
-click('expert-plan');assert.match(ids.app.innerHTML,/No eligible affordable Expert/);click('next');
+click('expert-plan');assert.match(ids.app.innerHTML,/Do not recruit/);click('next');
 assert.equal(state().phase,'exhibit');assert.equal(state().current,marketFirstAction);assert.equal(state().exhibited,0);
 finishRival();
 console.log('Passed market-first spending, payment, savings protection after expedition and no extra action draw.');
@@ -300,14 +300,14 @@ console.log('Passed expert-first discount applied to the same turn’s expeditio
  set('enhanced','').checked=false;startRival('advanced',false,false);state().enhanced=true;state().aiPrestige=3;rig(0,0);click('next');
  assert.equal(state().phase,'experts');assert.match(ids.app.innerHTML,/data-panel="headline"/);
  for(let i=0;i<3;i++){set('expertCat'+i,i===0?'Roman':'None');set('expertCost'+i,i===0?4:'');}
- click('expert-plan');assert.match(ids.app.innerHTML,/No eligible affordable Expert/);
+ click('expert-plan');assert.match(ids.app.innerHTML,/Do not recruit/);
  click('panel',{panel:'headline'});assert.match(ids.app.innerHTML,/A School at the Museum/);set('currentHead','expert-discount');click('headline-apply');
  assert.equal(state().headline,'expert-discount');assert.match(ids.app.innerHTML,/Printed cost 4 → 3 after Headline/);
  assert.equal(state().expertOffers[0].cost,4);
  for(let i=0;i<3;i++){set('expertCat'+i,i===0?'Roman':'None');set('expertCost'+i,i===0?4:'');}
  click('expert-buy');assert.equal(state().aiPrestige,0);assert.equal(state().aiExperts.at(-1).cost,3);assert.match(ids.app.innerHTML,/Printed cost 4 → 3 after Headline/);
  assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.headline,'expert-discount');click('undo');assert.equal(state().aiPrestige,3);
- click('panel',{panel:'headline'});set('currentHead','expert-surcharge');click('headline-apply');assert.equal(state().headline,'expert-surcharge');assert.match(ids.app.innerHTML,/No eligible affordable Expert/);assert.match(ids.app.innerHTML,/Printed cost 4 → 5 after Headline/);
+ click('panel',{panel:'headline'});set('currentHead','expert-surcharge');click('headline-apply');assert.equal(state().headline,'expert-surcharge');assert.match(ids.app.innerHTML,/Do not recruit/);assert.doesNotMatch(ids.app.innerHTML,/Printed cost 4 → 5 after Headline/);click('panel',{panel:'help'});assert.match(ids.app.innerHTML,/Printed cost 4 → 5 after Headline/);click('close-panel');
  click('panel',{panel:'headline'});set('currentHead','none');click('headline-apply');assert.equal(state().headline,'none');assert.doesNotMatch(ids.app.innerHTML,/Printed cost 4 → 5 after Headline/);
  console.log('Passed Headline panel, immediate reevaluation from printed cost, discounted recruitment receipt, persistence, undo and replacement.');
 }
@@ -357,4 +357,24 @@ console.log('Passed expert-first discount applied to the same turn’s expeditio
  click('deploy',{region:1,slot:'cash'});assert.equal(state().aiPrestige,3);assert.match(ids.app.innerHTML,/Expedition recorded/);
  click('undo');assert.equal(state().phase,'deploy');assert.equal(state().aiPrestige,6);assert.match(ids.app.innerHTML,/Payment:<\/strong> 6 Prestige/);
  console.log('Passed concise deploy/wait decision, hidden strategy details, exact payment, confirmation and undo.');
+}
+
+// All collection Experts are selectable, including off-priority Theology.
+{
+ set('enhanced','').checked=false;startRival('advanced',false,false);
+ const g=state();g.enhanced=true;g.aiPrestige=4;
+ E.beginInventory(g);E.finishInventory(g);
+ for(const civ of ['Mayan','Celtic'])E.addObject(g,'aiMuseum',{civ,domain:'Theology',value:2});
+ E.addObject(g,'aiPool',{civ:'Japanese',domain:'Theology',value:2});
+ rig(0,0);rigPriority(2);click('next');assert.equal(state().phase,'experts');
+ const select=ids.app.innerHTML.match(/<select id="expertCat0"[^>]*>(.*?)<\/select>/)[1];
+ for(const category of [...E.rivals.map(r=>r.name),...E.domains])assert(select.includes('value="'+category+'"'),category);
+ for(let i=0;i<3;i++){set('expertCat'+i,i===0?'Theology':'None');set('expertCost'+i,i===0?4:'');}
+ click('expert-plan');assert.match(ids.app.innerHTML,/Recruit Expert 1: Theology/);
+ assert.match(ids.app.innerHTML,/Payment:<\/strong> 4 Prestige/);
+ click('expert-buy');assert.equal(state().aiPrestige,0);assert.equal(E.collectionSize(state(),'Theology'),3);
+ assert.equal(E.collectionEstimate(state()).total,5);assert.equal(state().aiPool,1);
+ assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.aiExperts.at(-1).category,'Theology');
+ click('undo');assert.equal(state().aiPrestige,4);assert.equal(E.collectionSize(state(),'Theology'),2);
+ console.log('Passed all collection Expert options, concise off-priority recruitment, payment, saved collection scoring and undo.');
 }

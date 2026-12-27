@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.2 — 2026-12-27
+
+- Select every civilization and domain Expert, including non-priority collections. Evaluate marginal collection and Rival bonus VP, known planned exhibits, held objects, and one affordable Common Pool recovery after recruitment. Preserve expedition reservations and useful exhibition objects; compare feasible payments and skip nonprofitable recruitment. Count-only and expansion Expert policies remain unchanged.
+- Show a concise Recruit / Do not recruit decision with exact payment, keep detailed valuation under Help. Regression tests cover Theology and civilization Experts, distinct members, unaffordable pool objects, payments, scoring, saved progress and undo.
+
 ## v0.7.1 — 2026-12-27
 
 - Expedition phase displays Deploy with the exact continent, slot and payment, or Do not deploy with Continue. Move unaffordable targets, budget and reward explanations into Help; keep transaction confirmation and legacy payment input. Decision logic and saved sessions are unchanged.
