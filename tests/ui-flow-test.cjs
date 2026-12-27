@@ -295,3 +295,19 @@ console.log('Passed expert-first discount applied to the same turn’s expeditio
  click('own-pool-buy',{id:own.id});assert.match(ids.app.innerHTML,/All purchases resolved/);
  console.log('Passed contextual Common Pool completion label for no purchase, rejected and evaluated offers, successful purchase, own-pool exchange and undo.');
 }
+
+{
+ set('enhanced','').checked=false;startRival('advanced',false,false);state().enhanced=true;state().aiPrestige=3;rig(0,0);click('next');
+ assert.equal(state().phase,'experts');assert.match(ids.app.innerHTML,/data-panel="headline"/);
+ for(let i=0;i<3;i++){set('expertCat'+i,i===0?'Roman':'None');set('expertCost'+i,i===0?4:'');}
+ click('expert-plan');assert.match(ids.app.innerHTML,/No eligible affordable Expert/);
+ click('panel',{panel:'headline'});assert.match(ids.app.innerHTML,/A School at the Museum/);set('currentHead','expert-discount');click('headline-apply');
+ assert.equal(state().headline,'expert-discount');assert.match(ids.app.innerHTML,/Printed cost 4 → 3 after Headline/);
+ assert.equal(state().expertOffers[0].cost,4);
+ for(let i=0;i<3;i++){set('expertCat'+i,i===0?'Roman':'None');set('expertCost'+i,i===0?4:'');}
+ click('expert-buy');assert.equal(state().aiPrestige,0);assert.equal(state().aiExperts.at(-1).cost,3);assert.match(ids.app.innerHTML,/Printed cost 4 → 3 after Headline/);
+ assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.headline,'expert-discount');click('undo');assert.equal(state().aiPrestige,3);
+ click('panel',{panel:'headline'});set('currentHead','expert-surcharge');click('headline-apply');assert.equal(state().headline,'expert-surcharge');assert.match(ids.app.innerHTML,/No eligible affordable Expert/);assert.match(ids.app.innerHTML,/Printed cost 4 → 5 after Headline/);
+ click('panel',{panel:'headline'});set('currentHead','none');click('headline-apply');assert.equal(state().headline,'none');assert.doesNotMatch(ids.app.innerHTML,/Printed cost 4 → 5 after Headline/);
+ console.log('Passed Headline panel, immediate reevaluation from printed cost, discounted recruitment receipt, persistence, undo and replacement.');
+}

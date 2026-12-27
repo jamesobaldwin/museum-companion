@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.4 — 2026-12-27
+
+- Add a central Headline popup and reset shortcut, including Expert recruitment −1 and +1 and previously tracked Archaeologists/Black Market effects. Replacing the active Headline clears its old modifiers without altering previous purchases.
+- Use actual discounted or surcharged Expert price for payment, affordability, ranking and regional profitability; preserve printed cost in the display and receipt. Other Headline effects remain manually resolved on the table.
+- Test legacy Headline state, replacement, discount/surcharge, Regional Expert profitability, payment, saved state and undo.
+
 ## v0.6.3 — 2026-12-27
 
 - Show “No purchases to make” in the Common Pool phase until a purchase or own-pool exchange actually occurs, then show “All purchases resolved.” Evaluation without purchase and undo preserve the appropriate label.

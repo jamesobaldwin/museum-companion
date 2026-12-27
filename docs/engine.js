@@ -319,6 +319,32 @@ function hasExpert(s,id){const e=expansionExperts.find(x=>x.id===id);return !!e&
 function expertLabel(category){return expansionExperts.find(e=>e.id===category)?.name||category}
 function deployedCount(s,region){const a=s.arch[region].ai;return Number(a.entry)+Number(!!a.mid)+Number(!!a.final)}
 function expertBonus(s){return expansionExperts.reduce((n,e)=>n+(e.kind==='regional'&&hasExpert(s,e.id)?2*deployedCount(s,e.region):0),0)}
+// A single physical Headline is active; preserve older saves' field values
+// until the user records the current card. Unsupported effects stay on the table.
+const headlines=[
+ {id:'none',label:'None / other (resolve manually)',short:'None / manual'},
+ {id:'expert-discount',label:'A School at the Museum · Experts cost −1',short:'Experts −1'},
+ {id:'expert-surcharge',label:'Mysterious Death · Experts cost +1',short:'Experts +1'},
+ {id:'no-deploy',label:'Archaeologists · No deployments',short:'No deployments',module:'archEnabled'},
+ {id:'extra-cost',label:'Archaeologists · Deployment costs +1',short:'Deployment +1',module:'archEnabled'},
+ {id:'rebate',label:'Archaeologists · Gain 1 Prestige on deployment',short:'Deployment rebate',module:'archEnabled'},
+ {id:'market-closed',label:'Black Market · Purchases prohibited',short:'Market closed',module:'marketEnabled'},
+ {id:'market-discount',label:'Black Market · Additional price −1',short:'Market −1',module:'marketEnabled'}
+];
+function headlineChoices(s){return headlines.filter(h=>!h.module||s[h.module]);}
+function currentHeadline(s){
+ const effects=new Set();
+ if(s.headline&&s.headline!=='none'&&headlineChoices(s).some(h=>h.id===s.headline))effects.add(s.headline);
+ if(s.marketEnabled&&s.marketClosed)effects.add('market-closed');
+ if(s.marketEnabled&&s.marketModifier===-1)effects.add('market-discount');
+ return effects.size>1?'multiple':effects.values().next().value||'none';
+}
+function setHeadline(s,id){
+ if(!headlineChoices(s).some(h=>h.id===id))throw Error('Select the current Headline.');
+ s.headline=id;s.marketClosed=id==='market-closed';s.marketModifier=id==='market-discount'?-1:0;
+}
+function expertCostModifier(s){return s.headline==='expert-discount'?-1:s.headline==='expert-surcharge'?1:0;}
+function expertRecruitCost(s,printed){return Math.max(0,printed+expertCostModifier(s));}
 function deployPrice(s,slot){return Math.max(0,(slot==='entry'?2:['favour','prestige','access'].includes(slot)?4:6)+(s.headline==='extra-cost'?1:0)-Number(hasExpert(s,'arch-discount')))}
 // Experimental strategic plan: do not choose a cheap entry just because it is affordable.
 function archTarget(s){
@@ -410,14 +436,14 @@ function expeditionForecast(s){
 function expertEvaluation(s,offers){
  const goals=[rivals[s.rival].name,rivals[s.rival].d1,rivals[s.rival].d2],base=expeditionForecast(s),early=Math.max(s.aiScore,s.youScore)<35;
  return offers.map((o,i)=>{
-  const item={...o,i,label:expertLabel(o.category),rank:goals.indexOf(o.category),benefit:0,payment:null,reason:''};
+  const cost=expertRecruitCost(s,o.cost),item={...o,printedCost:o.cost,cost,i,label:expertLabel(o.category),rank:goals.indexOf(o.category),benefit:0,payment:null,reason:''};
   const e=expansionExperts.find(x=>x.id===o.category);
   if(!e&&item.rank===-1)return {...item,reason:'Not a priority Expert.'};
   if(e&&(!expertEnabled(s,e)||hasExpert(s,e.id)))return {...item,reason:'Expansion inactive or Expert already recruited.'};
   // A new discount can lower the cash reserve for the next expedition.
   const sim=JSON.parse(JSON.stringify(s));
-  if(e){sim.aiExperts??=[];sim.aiExperts.push({category:e.id,cost:o.cost});}
-  const payment=tracked(s)?purchasePlan(sim,o.cost):investmentPlan(s,o.cost,investmentReserve(sim));
+  if(e){sim.aiExperts??=[];sim.aiExperts.push({category:e.id,cost});}
+  const payment=tracked(s)?purchasePlan(sim,cost):investmentPlan(s,cost,investmentReserve(sim));
   if(!payment)return {...item,reason:tracked(s)?'Cannot afford after reserving planned exhibitions and expedition funds.':'Cannot afford after protecting expedition funds and two objects.'};
   if(!e)return {...item,payment,reason:'Matches a Rival collection priority.'};
   applyInvestment(sim,payment);
@@ -425,7 +451,7 @@ function expertEvaluation(s,offers){
   // Do not sacrifice a planned deployment in any region for a side purchase.
   const harmsPlan=tracked(s)?(base.placements.length>0&&!forecast.placements.some(p=>p.region===base.placements[0].region&&p.slot===base.placements[0].slot)):base.counts.some((n,j)=>forecast.counts[j]<n);
   if(e.kind==='regional'){
-   const current=deployedCount(s,e.region),planned=forecast.counts[e.region],net=2*(current+planned)-o.cost;
+   const current=deployedCount(s,e.region),planned=forecast.counts[e.region],net=2*(current+planned)-cost;
    const reason=current+' deployed + '+planned+' projected in '+regions[e.region]+' = '+(2*(current+planned))+' VP; net '+(net>0?'+':'')+net+'.';
    return {...item,current,planned,net,benefit:net,rank:early?3:-2,payment:net>0&&!harmsPlan?payment:null,reason:reason+(harmsPlan?' Purchase would compromise the expedition plan.':net<=0?' Not worth recruiting.':'')};
   }
@@ -526,6 +552,6 @@ function rivalMarketCost(s,value,position){return marketCost(value,position,s.ma
 function marketExpertReward(s){return Number(hasExpert(s,'market-prestige'))}
 function marketPenalty(favours,exhibited,discarded){return favours+exhibited+discarded.length<4?0:favours+exhibited+discarded.reduce((a,b)=>a+Number(b),0)}
 function validateDeck(s){let ids=[...s.deck,...s.discard,...(s.current===null?[]:[s.current])];return ids.length===s.included.length&&new Set(ids).size===ids.length&&s.included.every(x=>ids.includes(x))}
-const engine={regions,domains,civilizations,tracked,normaliseCard,validateInventory,beginInventory,draftCard,finishInventory,discardDraftCard,editInventoryCard,removeInventoryCard,addObject,transferObject,cardLabel,collectionSize,objectRank,exhibitPlan,recordTrackedExhibit,discardOrder,spendableCards,spendableTotal,reservedDeployment,purchasePlan,poolObjectPlan,ownPoolPlan,trackedPoolPurchase,playerTrackedPurchase,collectionEstimate,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,priorityOrders,priorityCards,initPriorityDeck,validatePriorityDeck,drawPriority,discardPriority,investmentOrder,investmentAhead,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,archTarget,investmentPlan,investmentReserve,applyInvestment,expansionExperts,expertEnabled,expertLabel,hasExpert,expertBonus,deployedCount,expeditionForecast,futureRivalTurns,expertEvaluation,expertPlan,proposeDeploy,placeAgent,deploymentRewards,explorationPrestigeBonus,recordRivalAcquisition,archBonus,buyFromPool,marketEligibility,marketCost,rivalMarketCost,marketExpertReward,marketPenalty,validateDeck,countChange,moveObjects,playerPoolPurchase,playerBorrow};
+const engine={regions,domains,civilizations,tracked,normaliseCard,validateInventory,beginInventory,draftCard,finishInventory,discardDraftCard,editInventoryCard,removeInventoryCard,addObject,transferObject,cardLabel,collectionSize,objectRank,exhibitPlan,recordTrackedExhibit,discardOrder,spendableCards,spendableTotal,reservedDeployment,purchasePlan,poolObjectPlan,ownPoolPlan,trackedPoolPurchase,playerTrackedPurchase,collectionEstimate,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,priorityOrders,priorityCards,initPriorityDeck,validatePriorityDeck,drawPriority,discardPriority,investmentOrder,investmentAhead,access,priority,rankCandidates,tokensUsed,legalDeploy,headlineChoices,currentHeadline,setHeadline,expertCostModifier,expertRecruitCost,deployPrice,archTarget,investmentPlan,investmentReserve,applyInvestment,expansionExperts,expertEnabled,expertLabel,hasExpert,expertBonus,deployedCount,expeditionForecast,futureRivalTurns,expertEvaluation,expertPlan,proposeDeploy,placeAgent,deploymentRewards,explorationPrestigeBonus,recordRivalAcquisition,archBonus,buyFromPool,marketEligibility,marketCost,rivalMarketCost,marketExpertReward,marketPenalty,validateDeck,countChange,moveObjects,playerPoolPurchase,playerBorrow};
 if(typeof module!=='undefined')module.exports=engine;else root.Engine=engine;
 })(typeof globalThis!=='undefined'?globalThis:this);

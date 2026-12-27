@@ -216,3 +216,26 @@ console.log('Passed starting hand, migration, actual 18-value-plus-1 budget, pro
  const vp=E.placeAgent(second,1,'vp');assert.equal(vp.rewards.controlVP,7);assert.equal(vp.rewards.finalVP,4);assert.equal(E.archBonus(second,'ai'),11);assert.equal(second.aiScore,0);assert.equal(second.aiPrestige,0);
  console.log('Passed recurring own-turn Prestige only, no duplicate acquisition, card-funded deployment, stacked immediate bonuses and deferred final scoring.');
 }
+
+// Headline changes use the printed Expert cost once, including profitability checks.
+{
+ const g=E.newGame({mode:'advanced',enhanced:true,arch:false,market:true,rival:0,difficulty:'standard'});
+ g.aiPrestige=3;g.active='ai';g.phase='experts';
+ const offers=[{category:'Roman',cost:4}];
+ assert.equal(E.expertPlan(g,offers),null);
+ E.setHeadline(g,'expert-discount');
+ const choice=E.expertPlan(g,offers);assert.equal(choice.printedCost,4);assert.equal(choice.cost,3);assert.equal(choice.payment.prestige,3);assert.equal(offers[0].cost,4);
+ assert.equal(E.expertRecruitCost(g,0),0);
+ E.applyInvestment(g,choice.payment);assert.equal(g.aiPrestige,0);
+ E.setHeadline(g,'expert-surcharge');assert.equal(E.expertRecruitCost(g,4),5);assert.equal(E.expertPlan(g,offers),null);
+ E.setHeadline(g,'market-discount');assert.equal(g.marketModifier,-1);assert.equal(E.expertRecruitCost(g,4),4);
+ E.setHeadline(g,'market-closed');assert(g.marketClosed);assert.equal(g.marketModifier,0);
+ E.setHeadline(g,'none');assert(!g.marketClosed);assert.equal(g.marketModifier,0);
+ g.marketModifier=-1;assert.equal(E.currentHeadline(g),'market-discount');E.setHeadline(g,'expert-discount');assert.equal(g.marketModifier,0);
+ assert.throws(()=>E.setHeadline(g,'no-deploy'),/Select the current Headline/);
+ const regional=regionalGame(46,4);regional.finalRound='ai';
+ assert.equal(E.expertPlan(regional,[{category:'arch-europe',cost:4}]),null);
+ E.setHeadline(regional,'expert-discount');const ida=E.expertPlan(regional,[{category:'arch-europe',cost:4}]);assert.equal(ida.net,1);assert.equal(ida.cost,3);
+ E.setHeadline(regional,'rebate');assert.equal(E.expertCostModifier(regional),0);assert.equal(regional.headline,'rebate');
+ console.log('Passed Headline affordability, actual payment, surcharge, replacement, legacy effect migration and regional Expert profitability.');
+}
