@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.3 — 2026-12-27
+
+- Show “No purchases to make” in the Common Pool phase until a purchase or own-pool exchange actually occurs, then show “All purchases resolved.” Evaluation without purchase and undo preserve the appropriate label.
+
 ## v0.6.2 — 2026-12-27
 
 - Clarify the official Archaeologists reward timing: middle Prestige is a recurring active-turn acquisition bonus, final +3 Prestige is immediate, final +4 and control/participation VP are deferred.

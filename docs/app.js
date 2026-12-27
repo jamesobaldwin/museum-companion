@@ -168,13 +168,14 @@ function trackedYourPoolPanel(){
   (pool.length?pool.map(c=>btn((tradeDraft.ids.includes(c.id)?'✓ ':'')+E.cardLabel(c),'trade-toggle','data-id="'+c.id+'"',tradeDraft.ids.includes(c.id)?'primary':'')).join(' '):'<p>No objects in the rival Common Pool.</p>')+
   (objects.length?'<h3>Payment</h3>'+cardForm('pay',{market:s.marketEnabled})+btn('Add payment object','trade-add')+tradeDraft.payments.map((c,i)=>'<p>'+objectText(c)+' '+btn('Remove','trade-remove','data-id="'+i+'"')+'</p>').join('')+'<p><strong>'+cost+' Prestige</strong> to Alphonse · '+total+' VP to you</p>'+primary('Record purchase','trade-buy',cost>s.youPrestige?'disabled':''):'');
 }
+function poolFinishLabel(){return (s.poolPurchaseCount>0||s.lastPoolReceipt)?'All purchases resolved':'No purchases to make';}
 function trackedPoolPhase(){
  const own=E.ownPoolPlan(s),offer=s.poolOffer,external=offer&&E.poolObjectPlan(s,offer,'you');
  return '<h2>Common Pool</h2>'+poolConfirmation()+
  (own?'<h3>Rival Common Pool</h3><p><strong>'+objectText(own.card)+'</strong></p><p>Pay '+esc(paymentText(own.payment))+'</p>'+primary('Exchange and exhibit','own-pool-buy','data-id="'+own.card.id+'"'):'<p class="small">No affordable useful object in Alphonse’s Common Pool.</p>')+
  '<details '+(offer?'open':'')+'><summary>Offer object from your Common Pool</summary>'+cardForm('poolObject',{market:s.marketEnabled})+btn('Evaluate object','external-pool-plan')+
  (offer?'<p><strong>'+objectText(offer)+'</strong> · '+(external?'Pay '+esc(paymentText(external.payment))+' plus 1 Prestige access fee.':'Not relevant or affordable.')+'</p>'+(external?primary('Purchase and exhibit','external-pool-buy'):''):'')+'</details>'+
- primary('All purchases resolved','next');
+ primary(poolFinishLabel(),'next');
 }
 function trackedExhibitButton(){
  const card=E.exhibitPlan(s)[0];return card?'<p class="small">Exhibit this object</p><h3>'+objectText(card)+'</h3>'+primary('Record exhibition','tracked-exhibit','data-id="'+card.id+'"'):'';
@@ -275,7 +276,7 @@ function poolConfirmation(){
  const prestigeText=r.from==='you'?r.cost+' Prestige transferred to you ('+r.fee+' access fee'+(r.extra?' + '+r.extra+' purchase payment':'')+')':'No Prestige paid (own-pool exchange)';
  return '<div class="callout exhibit-receipt" role="status"><strong>✓ Common Pool purchase '+r.number+' recorded</strong><p>'+(r.from==='you'?'From your Common Pool':'From rival Common Pool')+' · '+(r.card?objectText(r.card)+' · ':'')+'+'+r.value+' VP'+(r.value===5?' · +1 rival Prestige (masterpiece)':'')+'</p><p>'+cardText+(r.paidCards?.length?' · '+r.paidCards.map(objectText).join('; '):'')+'</p><p>'+prestigeText+'</p></div>';
 }
-function poolPhase(){if(s.inventory)return trackedPoolPhase();return '<h2>Common Pool</h2>'+poolConfirmation()+'<div class="fields">'+select('poolFrom',opt([['you','Your Common Pool'],['ai','Rival Common Pool']],'you'),'From')+number('poolVal',3,'Object value',1,5)+cardPaymentField('poolPayment','Rival payment card values')+'</div><p class="small" id="poolPrice"></p><div class="toolbar">'+primary('Record purchase','pool-buy')+btn('All purchases resolved','next')+'</div>'}
+function poolPhase(){if(s.inventory)return trackedPoolPhase();return '<h2>Common Pool</h2>'+poolConfirmation()+'<div class="fields">'+select('poolFrom',opt([['you','Your Common Pool'],['ai','Rival Common Pool']],'you'),'From')+number('poolVal',3,'Object value',1,5)+cardPaymentField('poolPayment','Rival payment card values')+'</div><p class="small" id="poolPrice"></p><div class="toolbar">'+primary('Record purchase','pool-buy')+btn(poolFinishLabel(),'next')+'</div>'}
 
 function discardPhase(){const c=E.actions[s.current],n=Math.min(c.discard,s.aiHand);return '<h2>Discard</h2>'+actionSummary()+(n?'<p>Discard <b>'+n+'</b> expendable object.</p>'+(s.inventory?'<p><strong>'+E.discardOrder(s).slice(0,n).map(objectText).join('; ')+'</strong></p>':'')+primary('Discard '+n+' object','discard'): '<p>No discard required, or no objects remain.</p>'+primary('Continue','next'))}
 function resetPhase(){return '<h2>Reset table</h2><p class="small">Remove old Public Opinion cards and refill continents. '+(s.marketEnabled?'Age and refill the market. ':'')+(s.active==='ai'?'Update Headline and Experts.':'Check your hand limit.')+'</p>'+(s.finalRound?explain('Final turn: '+(s.finalRound==='ai'?'rival':'you'),true):'')+primary(s.finalRound===s.active?'Finish game':'Reset complete · next turn','next')}

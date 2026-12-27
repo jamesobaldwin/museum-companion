@@ -80,15 +80,15 @@ console.log('Passed off-priority Market purchase, rejection, zero-slot cancellat
 
 // Common Pool receipts are prominent, saved, and reversible.
 startRival('advanced',false,false);rig(0,0);click('next');click('next');assert.equal(state().phase,'pool');
-state().aiPrestige=4;const youBefore=state().youPrestige,handBefore=state().aiHand,scoreBefore=state().aiScore;
+assert.match(ids.app.innerHTML,/No purchases to make/);state().aiPrestige=4;const youBefore=state().youPrestige,handBefore=state().aiHand,scoreBefore=state().aiScore;
 set('poolFrom','you');set('poolVal',5);set('poolPayment','2, 2');click('pool-buy');
 assert.equal(state().youPrestige,youBefore+2);assert.equal(state().aiPrestige,3);assert.equal(state().aiHand,handBefore-2);assert.equal(state().aiScore,scoreBefore+5);
-assert.match(ids.app.innerHTML,/Common Pool purchase 1 recorded/);assert.match(ids.app.innerHTML,/\+5 VP · \+1 rival Prestige/);assert.match(ids.app.innerHTML,/2 Prestige transferred to you/);assert.match(ids.app.innerHTML,/2 payment cards \(total value 4\)/);
+assert.match(ids.app.innerHTML,/All purchases resolved/);assert.match(ids.app.innerHTML,/Common Pool purchase 1 recorded/);assert.match(ids.app.innerHTML,/\+5 VP · \+1 rival Prestige/);assert.match(ids.app.innerHTML,/2 Prestige transferred to you/);assert.match(ids.app.innerHTML,/2 payment cards \(total value 4\)/);
 assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.lastPoolReceipt.number,1);
 state().aiPool=1;set('poolFrom','ai');set('poolVal',2);set('poolPayment','2');click('pool-buy');
 assert.match(ids.app.innerHTML,/Common Pool purchase 2 recorded/);assert.match(ids.app.innerHTML,/No Prestige paid \(own-pool exchange\)/);
 assert.equal(state().youPrestige,youBefore+2);click('undo');assert.match(ids.app.innerHTML,/Common Pool purchase 1 recorded/);assert.equal(state().lastPoolReceipt.number,1);
-click('undo');assert.doesNotMatch(ids.app.innerHTML,/Common Pool purchase 1 recorded/);assert.equal(state().youPrestige,youBefore);assert.equal(state().aiPrestige,4);
+click('undo');assert.doesNotMatch(ids.app.innerHTML,/Common Pool purchase 1 recorded/);assert.match(ids.app.innerHTML,/No purchases to make/);assert.equal(state().youPrestige,youBefore);assert.equal(state().aiPrestige,4);
 console.log('Passed Common Pool receipt, persistence, transfers and undo checks.');
 
 // Strategic mode is opt-in; Experts precede the market, which may exhibit even on a zero card.
@@ -276,4 +276,22 @@ console.log('Passed expert-first discount applied to the same turn’s expeditio
  assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.aiPrestige,1);click('undo');assert.equal(state().aiPrestige,0);
  state().active='you';state().phase='explore';state().exploreDone=false;vm.runInContext('render()',context);set('takeRegion',1);click('take');assert.equal(state().aiPrestige,0);assert.doesNotMatch(ids.app.innerHTML,/\+1 Prestige from Europe specialization/);
  console.log('Passed visible deployment and exploration Prestige receipts, saved reward, Undo and no reward on human turn.');
+}
+
+// Common Pool completion label follows successful purchases and not offers alone.
+{
+ set('enhanced','').checked=false;startRival('advanced',false,false);state().enhanced=true;
+ E.beginInventory(state());E.draftCard(state(),'aiHand',{civ:'Mayan',domain:'Culture',value:2});E.finishInventory(state());
+ state().phase='pool';rig(0,0);E.draw(state());state().aiPrestige=2;vm.runInContext('render()',context);
+ assert.match(ids.app.innerHTML,/No purchases to make/);assert.doesNotMatch(ids.app.innerHTML,/All purchases resolved/);
+ function offer(region,civ,domain,value){
+  set('poolObjectType','base');set('poolObjectRegion',region);set('poolObjectCiv',civ);set('poolObjectDomain',domain);set('poolObjectValue',value);click('external-pool-plan');
+ }
+ offer(0,'Mayan','Culture',2);assert.match(ids.app.innerHTML,/Not relevant or affordable/);assert.match(ids.app.innerHTML,/No purchases to make/);
+ offer(1,'Roman','Architecture',2);assert.match(ids.app.innerHTML,/Purchase and exhibit/);assert.match(ids.app.innerHTML,/No purchases to make/);
+ click('external-pool-buy');assert.match(ids.app.innerHTML,/All purchases resolved/);assert.doesNotMatch(ids.app.innerHTML,/No purchases to make/);
+ click('undo');assert.match(ids.app.innerHTML,/No purchases to make/);
+ const own=E.addObject(state(),'aiPool',{civ:'Roman',domain:'Culture',value:2});vm.runInContext('render()',context);
+ click('own-pool-buy',{id:own.id});assert.match(ids.app.innerHTML,/All purchases resolved/);
+ console.log('Passed contextual Common Pool completion label for no purchase, rejected and evaluated offers, successful purchase, own-pool exchange and undo.');
 }

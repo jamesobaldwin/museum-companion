@@ -2,7 +2,7 @@
 
 An independent, browser-based assistant for playing the physical *Museum* (2019) board game solo. It manages shuffled action instructions, rival priorities, turn guidance, and local session progress. Optional Archaeologists and Black Market modules are experimental house rules.
 
-**Version:** 0.6.2 — Archaeological reward timing and accounting receipts.  
+**Version:** 0.6.3 — Contextual Common Pool completion button.  
 **App:** https://jamesobaldwin.github.io/museum-companion/
 
 ## Use
