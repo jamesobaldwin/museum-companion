@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.5 — 2026-12-27
+
+- Strategic inventory mode now evaluates a selected Black Market candidate before purchase. Compare feasible payment mixes and collection/priority gains, card opportunity cost, Prestige, reputation and expedition forecast; show buy/skip reasons and payment. Spending order sets the acceptance threshold rather than compelling a purchase.
+- Preserve regular exhibitions and existing savings commitments. Require re-evaluation of changed candidate information, and retain the recommendation across saves and undo. Legacy count-only and official/non-strategic flows remain unchanged.
+- Test weak vs. collection-completing objects, mixed payments, forecast preservation, reputation threshold, protected exhibitions, confirmation and undo.
+
 ## v0.6.4 — 2026-12-27
 
 - Add a central Headline popup and reset shortcut, including Expert recruitment −1 and +1 and previously tracked Archaeologists/Black Market effects. Replacing the active Headline clears its old modifiers without altering previous purchases.

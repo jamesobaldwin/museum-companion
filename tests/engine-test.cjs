@@ -239,3 +239,34 @@ console.log('Passed starting hand, migration, actual 18-value-plus-1 budget, pro
  E.setHeadline(regional,'rebate');assert.equal(E.expertCostModifier(regional),0);assert.equal(regional.headline,'rebate');
  console.log('Passed Headline affordability, actual payment, surcharge, replacement, legacy effect migration and regional Expert profitability.');
 }
+
+// Market-first is first consideration, not an unconditional commitment.
+{
+ function marketGame(){
+  const g=E.newGame({mode:'advanced',enhanced:true,arch:true,market:true,rival:0,difficulty:'standard'});
+  g.active='ai';g.phase='market';g.aiPrestige=6;g.arch[1].ai.mid='prestige';E.beginInventory(g);E.finishInventory(g);
+  g.priorityCurrent=g.priorityDeck.find(id=>Math.floor(id/4)===E.priorityOrders.findIndex(o=>o[0]==='market'));g.priorityDeck=g.priorityDeck.filter(id=>id!==g.priorityCurrent);
+  g.current=g.deck.find(id=>E.actions[id].exhibit===0);g.deck=g.deck.filter(id=>id!==g.current);
+  return g;
+ }
+ const offer={civ:'None',domain:'Warfare',value:5,position:0};
+ let g=marketGame();const before=JSON.stringify(g),weak=E.marketEvaluation(g,offer);assert.equal(JSON.stringify(g),before);
+ assert.equal(weak.buy,false);assert.equal(weak.payment.prestige,5);assert.equal(weak.first.turn,0);assert(weak.delay>0);assert(weak.deploymentRisk>0);assert.equal(weak.collectionVP,0);
+ E.addObject(g,'aiMuseum',{civ:'Japanese',domain:'Warfare',value:2});E.addObject(g,'aiMuseum',{civ:'Greek',domain:'Warfare',value:2});
+ const completion=E.marketEvaluation(g,offer);assert(completion.buy);assert.equal(completion.collectionVP,5);assert.equal(completion.priorityVP,5);assert(completion.deploymentRisk>0);
+ g=marketGame();const a=E.addObject(g,'aiHand',{civ:'Mayan',domain:'Culture',value:3}),b=E.addObject(g,'aiHand',{civ:'Japanese',domain:'Theology',value:2});
+ const efficient=E.marketEvaluation(g,offer);assert(efficient.buy);assert.equal(efficient.payment.prestige,0);assert.deepEqual(efficient.payment.cards.map(c=>c.id).sort(),[a.id,b.id]);assert.equal(efficient.cardCost,2.5);assert.equal(efficient.deploymentRisk,0);
+ E.applyInvestment(g,efficient.payment);assert.equal(g.aiPool,2);assert.equal(g.aiHand,0);assert.equal(g.aiPrestige,6);assert(E.proposeDeploy(g));assert(E.validateInventory(g));
+ // Mixed payment is valid; the same object remains affordable without spending protected cards.
+ g=marketGame();g.archEnabled=false;g.aiPrestige=2;const mixedCard=E.addObject(g,'aiHand',{civ:'Mayan',domain:'Culture',value:3});const mixed=E.marketEvaluation(g,offer);assert(mixed.buy);assert.equal(mixed.payment.prestige,2);assert.equal(mixed.payment.cards[0].id,mixedCard.id);
+ // A purchase can still be a poor choice when it triggers the market reputation penalty.
+ g=marketGame();g.archEnabled=false;g.aiPrestige=5;
+ for(const civ of ['Mayan','Japanese','Greek'])E.addObject(g,'aiMuseum',{civ,market:true,value:2});
+ const fourth=E.marketEvaluation(g,offer);assert.equal(fourth.penaltyDelta,4);assert.equal(fourth.buy,false);
+ // Reject an unrelated object, and protect exact planned regular exhibits.
+ assert.equal(E.marketEvaluation(g,{civ:'None',domain:'Culture',value:3,position:0}).buy,false);
+ g=marketGame();g.aiPrestige=0;const prior=g.current;g.deck.push(prior);g.current=g.deck.find(id=>E.actions[id].exhibit===2);g.deck=g.deck.filter(id=>id!==g.current);
+ E.addObject(g,'aiHand',{civ:'Roman',domain:'Architecture',value:5});E.addObject(g,'aiHand',{civ:'Roman',domain:'Warfare',value:5});
+ const locked=E.marketEvaluation(g,offer);assert.equal(locked.buy,false);assert.equal(locked.payment,undefined);assert.match(locked.explanation,/Not affordable/);
+ console.log('Passed strategic market evaluation: weak vs completing purchases, exact alternative payments, forecast preservation, reputation cliff, eligibility and protected exhibitions.');
+}

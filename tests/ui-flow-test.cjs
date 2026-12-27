@@ -311,3 +311,19 @@ console.log('Passed expert-first discount applied to the same turn’s expeditio
  click('panel',{panel:'headline'});set('currentHead','none');click('headline-apply');assert.equal(state().headline,'none');assert.doesNotMatch(ids.app.innerHTML,/Printed cost 4 → 5 after Headline/);
  console.log('Passed Headline panel, immediate reevaluation from printed cost, discounted recruitment receipt, persistence, undo and replacement.');
 }
+
+// Registered-inventory Black Market requires evaluation before recording a purchase.
+{
+ set('enhanced','').checked=false;startRival('advanced',true,true);state().enhanced=true;state().aiPrestige=6;state().arch[1].ai.mid='prestige';
+ E.beginInventory(state());E.finishInventory(state());rig(0,0);rigPriority(4);click('next');assert.equal(state().phase,'market');
+ function candidate(category='dom:Warfare',value=5,position=0){set('marketVal',value);set('marketPosition',position);set('marketCategory',category);}
+ candidate();assert.throws(()=>click('buy-market'),/Evaluate the changed market object first/);
+ click('market-plan');assert.match(ids.app.innerHTML,/Skip this object/);assert.match(ids.app.innerHTML,/Preserve the expedition strategy/);assert.equal(state().aiPrestige,6);assert.equal(state().aiMuseum,0);assert.equal(state().marketBought,false);
+ E.addObject(state(),'aiMuseum',{civ:'Japanese',domain:'Warfare',value:2});E.addObject(state(),'aiMuseum',{civ:'Greek',domain:'Warfare',value:2});
+ candidate();click('market-plan');assert.match(ids.app.innerHTML,/Recommended purchase/);assert.match(ids.app.innerHTML,/\+5 collection VP · \+5 Rival bonus/);
+ assert.equal(state().aiPrestige,6);candidate('dom:Warfare',4);assert.throws(()=>click('buy-market'),/Evaluate the changed market object first/);candidate();
+ click('buy-market');assert.equal(state().phase,'deploy');assert.equal(state().aiPrestige,2);assert.equal(state().aiScore,5);assert.equal(state().aiMuseum,3);assert.equal(state().aiMarketExhibited,1);assert.match(ids.app.innerHTML,/Black Market purchase recorded/);
+ assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.marketReceipt.collectionVP,5);
+ click('undo');assert.equal(state().phase,'market');assert.equal(state().aiPrestige,6);assert.equal(state().aiMuseum,2);assert.match(ids.app.innerHTML,/Recommended purchase/);
+ console.log('Passed market evaluation, reason, stale offer rejection, confirmation, saved receipt and undo.');
+}
