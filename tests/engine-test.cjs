@@ -191,3 +191,28 @@ console.log('Passed starting hand, migration, actual 18-value-plus-1 budget, pro
  E.removeInventoryCard(g,'aiMuseum',a.id);assert.equal(g.aiMuseum,0);assert.equal(g.aiMarketExhibited,0);assert.equal(g.aiScore,12);assert.equal(g.aiPrestige,3);assert(E.validateInventory(g));
  console.log('Passed inventory corrections in draft and active play, stable ID, location, market ledger and unaffected scores.');
 }
+
+// Archaeologists: the middle Prestige specialization is not an immediate rebate.
+{
+ const g=E.newGame({mode:'advanced',enhanced:true,arch:true,rival:0,difficulty:'standard'});
+ E.beginInventory(g);for(const [civ,domain,value] of [['Roman','Architecture',5],['Roman','Warfare',3],['Mayan','Culture',4],['Japanese','Theology',1]])E.draftCard(g,'aiHand',{civ,domain,value});
+ E.finishInventory(g);g.active='ai';g.phase='deploy';g.aiPrestige=0;
+ const receipt=E.placeAgent(g,1,'prestige');assert.equal(receipt.rewards.specialization,1);assert.equal(receipt.rewards.cashPrestige,0);assert.equal(g.aiPrestige,0);assert.equal(receipt.payment.prestige,0);assert.equal(g.aiPool,1);assert.equal(g.aiScore,0);
+ assert.throws(()=>E.placeAgent(g,1,'cash'),/already resolved/);
+ g.phase='explore';g.exploreDone=false;
+ const obj={civ:'Roman',domain:'Culture',value:2};
+ assert.equal(E.recordRivalAcquisition(g,1,obj).bonusPrestige,1);assert.equal(g.aiPrestige,1);
+ assert.throws(()=>E.recordRivalAcquisition(g,1,obj),/already resolved/);
+ g.active='you';g.exploreDone=false;assert.equal(E.recordRivalAcquisition(g,1,obj).bonusPrestige,0);assert.equal(g.aiPrestige,1);assert.equal(g.youPrestige,1);
+ g.active='ai';g.exploreDone=false;g.arch[0].ai.entry=true;assert.equal(E.recordRivalAcquisition(g,0,{civ:'Mayan',domain:'Culture',value:2}).bonusPrestige,0);assert.equal(g.aiPrestige,1);
+ assert(E.validateInventory(g));
+ // Final cash, headline and economic Expert apply after payment, once.
+ g.phase='deploy';g.deployDone=false;g.aiPrestige=8;g.headline='rebate';g.aiExperts=[{category:'arch-discount'},{category:'arch-prestige'}];
+ const final=E.placeAgent(g,1,'cash');assert.equal(final.cost,5);assert.equal(final.rewards.cashPrestige,3);assert.equal(final.rewards.headlinePrestige,1);assert.equal(final.rewards.expertPrestige,1);assert.equal(final.rewards.controlVP,15);
+ assert.equal(g.aiPrestige,8-final.payment.prestige+5);assert.equal(final.prestigeAfter,g.aiPrestige);assert.equal(g.aiScore,0);assert.equal(E.archBonus(g,'ai'),15);
+ // Final +4 and second-finisher +7 are deferred, not in-game VP.
+ const second=E.newGame({mode:'advanced',arch:true,rival:0,difficulty:'standard'});
+ second.aiPrestige=6;second.arch[1].ai.mid='prestige';second.arch[1].you.entry=true;second.arch[1].you.mid='access';second.arch[1].you.final='cash';
+ const vp=E.placeAgent(second,1,'vp');assert.equal(vp.rewards.controlVP,7);assert.equal(vp.rewards.finalVP,4);assert.equal(E.archBonus(second,'ai'),11);assert.equal(second.aiScore,0);assert.equal(second.aiPrestige,0);
+ console.log('Passed recurring own-turn Prestige only, no duplicate acquisition, card-funded deployment, stacked immediate bonuses and deferred final scoring.');
+}

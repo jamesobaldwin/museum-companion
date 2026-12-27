@@ -266,3 +266,14 @@ console.log('Passed expert-first discount applied to the same turn’s expeditio
  click('undo');assert.equal(state().aiMuseum,1);assert.equal(state().inventory.aiMuseum[0].id,target);assert.equal(state().aiScore,19);
  assert(E.validateInventory(state()));console.log('Passed direct card edit, prefilled fields, cancel, remove, location correction, autosave and undo.');
 }
+
+{
+ set('enhanced','').checked=false;startRival('advanced',true,false);state().enhanced=true;state().aiPrestige=4;state().investmentCards=[];rig(2);rigPriority(0);
+ click('next');assert.equal(state().phase,'deploy');assert.match(ids.app.innerHTML,/not on deployment/);
+ click('deploy',{region:1,slot:'prestige'});assert.equal(state().aiPrestige,0);assert.match(ids.app.innerHTML,/Expedition recorded/);assert.match(ids.app.innerHTML,/not on deployment/);assert.match(ids.app.innerHTML,/Rival Prestige: 4 → 0/);
+ state().active='ai';state().phase='explore';state().exploreDone=false;state().exploreReceipt=null;vm.runInContext('render()',context);
+ set('takeRegion',1);click('take');assert.equal(state().aiPrestige,1);assert.match(ids.app.innerHTML,/\+1 Prestige from Europe specialization/);assert.match(ids.app.innerHTML,/Rival Prestige: 0 → 1/);
+ assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.aiPrestige,1);click('undo');assert.equal(state().aiPrestige,0);
+ state().active='you';state().phase='explore';state().exploreDone=false;vm.runInContext('render()',context);set('takeRegion',1);click('take');assert.equal(state().aiPrestige,0);assert.doesNotMatch(ids.app.innerHTML,/\+1 Prestige from Europe specialization/);
+ console.log('Passed visible deployment and exploration Prestige receipts, saved reward, Undo and no reward on human turn.');
+}

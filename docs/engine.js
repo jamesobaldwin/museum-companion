@@ -455,20 +455,46 @@ function proposeDeploy(s){
  }
  return potential.sort((a,b)=>b.rank-a.rank||order.indexOf(a.region)-order.indexOf(b.region))[0]||null
 }
+// Archaeologists p. 3: middle Prestige is a recurring active-turn reward;
+// final cash is immediate; control and final VP are scored only at game end.
+function deploymentRewards(s,region,slot){
+ const final=slot==='vp'||slot==='cash';
+ return {cashPrestige:slot==='cash'?3:0,headlinePrestige:s.headline==='rebate'?1:0,
+  expertPrestige:Number(hasExpert(s,'arch-prestige')),specialization:slot==='prestige'?1:0,
+  finalVP:slot==='vp'?4:0,controlVP:final?(s.arch[region].you.final?7:15):0};
+}
+function explorationPrestigeBonus(s,region){
+ return Number(s.archEnabled&&s.active==='ai'&&s.arch[region]?.ai.mid==='prestige');
+}
+function recordRivalAcquisition(s,region,card=null){
+ if(s.phase!=='explore'||s.exploreDone)throw Error('Rival acquisition already resolved.');
+ const x=access(s,region);if(!x.legal)throw Error('No legal archaeological access to that continent.');
+ const bonusPrestige=explorationPrestigeBonus(s,region),before=s.aiPrestige;
+ if(card)addObject(s,'aiHand',card);else s.aiHand++;
+ if(s.enhanced){s.regionPicks??=[0,0,0,0];s.regionPicks[region]++;}
+ s.aiPrestige-=x.cost;s.youPrestige+=x.cost;
+ if(s.active==='you')s.youPrestige++;
+ s.aiPrestige+=bonusPrestige;
+ s.exploreDone=true;
+ return s.exploreReceipt={region,bonusPrestige,borrowedFee:x.cost,prestigeBefore:before,prestigeAfter:s.aiPrestige};
+}
 function placeAgent(s,region,slot,who='ai'){
  if(!legalDeploy(s,region,slot,who))throw Error('That deployment is not legal.');
- let a=s.arch[region][who],b=s.arch[region][who==='ai'?'you':'ai'];
+ let a=s.arch[region][who],b=s.arch[region][who==='ai'?'you':'ai'],receipt=null;
  if(who==='ai'){
-  const cost=deployPrice(s,slot);
-  if(s.enhanced){const t=proposeDeploy(s);if(!t||t.region!==region||t.slot!==slot)throw Error('Follow the planned affordable expedition.');applyInvestment(s,t.payment);}
-  else {if(s.aiPrestige<cost)throw Error('Not enough Prestige.');s.aiPrestige-=cost;}
+  if(s.deployDone)throw Error('Rival deployment already resolved.');
+  const cost=deployPrice(s,slot),rewards=deploymentRewards(s,region,slot),prestigeBefore=s.aiPrestige;
+  let payment;
+  if(s.enhanced){const t=proposeDeploy(s);if(!t||t.region!==region||t.slot!==slot)throw Error('Follow the planned affordable expedition.');payment=t.payment;applyInvestment(s,payment);}
+  else {if(s.aiPrestige<cost)throw Error('Not enough Prestige.');payment={cost,cards:[],prestige:cost,overpay:0};s.aiPrestige-=cost;}
   s.deployDone=true;
+  s.aiPrestige+=rewards.cashPrestige+rewards.headlinePrestige+rewards.expertPrestige;
+  receipt={region,slot,cost,payment,rewards,expertPrestige:rewards.expertPrestige,prestigeBefore,prestigeAfter:s.aiPrestige};
  }
  if(slot==='entry')a.entry=true;
  else if(['favour','prestige','access'].includes(slot))a.mid=slot;
- else {a.final=slot;a.order=b.final?2:1;if(who==='ai'&&slot==='cash')s.aiPrestige+=3;}
- if(who==='ai'&&s.headline==='rebate')s.aiPrestige++;
- if(who==='ai'&&hasExpert(s,'arch-prestige'))s.aiPrestige++;
+ else {a.final=slot;a.order=b.final?2:1;}
+ return receipt;
 }
 function archBonus(s,who){return s.arch.reduce((n,x)=>n+(x[who].final?(x[who].order===1?15:7)+(x[who].final==='vp'?4:0):0),0)}
 // Purchases from another curator transfer both access fee and any Prestige
@@ -500,6 +526,6 @@ function rivalMarketCost(s,value,position){return marketCost(value,position,s.ma
 function marketExpertReward(s){return Number(hasExpert(s,'market-prestige'))}
 function marketPenalty(favours,exhibited,discarded){return favours+exhibited+discarded.length<4?0:favours+exhibited+discarded.reduce((a,b)=>a+Number(b),0)}
 function validateDeck(s){let ids=[...s.deck,...s.discard,...(s.current===null?[]:[s.current])];return ids.length===s.included.length&&new Set(ids).size===ids.length&&s.included.every(x=>ids.includes(x))}
-const engine={regions,domains,civilizations,tracked,normaliseCard,validateInventory,beginInventory,draftCard,finishInventory,discardDraftCard,editInventoryCard,removeInventoryCard,addObject,transferObject,cardLabel,collectionSize,objectRank,exhibitPlan,recordTrackedExhibit,discardOrder,spendableCards,spendableTotal,reservedDeployment,purchasePlan,poolObjectPlan,ownPoolPlan,trackedPoolPurchase,playerTrackedPurchase,collectionEstimate,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,priorityOrders,priorityCards,initPriorityDeck,validatePriorityDeck,drawPriority,discardPriority,investmentOrder,investmentAhead,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,archTarget,investmentPlan,investmentReserve,applyInvestment,expansionExperts,expertEnabled,expertLabel,hasExpert,expertBonus,deployedCount,expeditionForecast,futureRivalTurns,expertEvaluation,expertPlan,proposeDeploy,placeAgent,archBonus,buyFromPool,marketEligibility,marketCost,rivalMarketCost,marketExpertReward,marketPenalty,validateDeck,countChange,moveObjects,playerPoolPurchase,playerBorrow};
+const engine={regions,domains,civilizations,tracked,normaliseCard,validateInventory,beginInventory,draftCard,finishInventory,discardDraftCard,editInventoryCard,removeInventoryCard,addObject,transferObject,cardLabel,collectionSize,objectRank,exhibitPlan,recordTrackedExhibit,discardOrder,spendableCards,spendableTotal,reservedDeployment,purchasePlan,poolObjectPlan,ownPoolPlan,trackedPoolPurchase,playerTrackedPurchase,collectionEstimate,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,priorityOrders,priorityCards,initPriorityDeck,validatePriorityDeck,drawPriority,discardPriority,investmentOrder,investmentAhead,access,priority,rankCandidates,tokensUsed,legalDeploy,deployPrice,archTarget,investmentPlan,investmentReserve,applyInvestment,expansionExperts,expertEnabled,expertLabel,hasExpert,expertBonus,deployedCount,expeditionForecast,futureRivalTurns,expertEvaluation,expertPlan,proposeDeploy,placeAgent,deploymentRewards,explorationPrestigeBonus,recordRivalAcquisition,archBonus,buyFromPool,marketEligibility,marketCost,rivalMarketCost,marketExpertReward,marketPenalty,validateDeck,countChange,moveObjects,playerPoolPurchase,playerBorrow};
 if(typeof module!=='undefined')module.exports=engine;else root.Engine=engine;
 })(typeof globalThis!=='undefined'?globalThis:this);

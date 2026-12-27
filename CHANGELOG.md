@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.2 — 2026-12-27
+
+- Clarify the official Archaeologists reward timing: middle Prestige is a recurring active-turn acquisition bonus, final +3 Prestige is immediate, final +4 and control/participation VP are deferred.
+- Itemize placement payments, immediate Headline and Expert Prestige, and before/after totals; show confirmation of recurring exploration Prestige and borrowed-access fee.
+- Centralize reward application in engine and test tracked card payments, active vs. passive acquisitions, duplicate prevention, stacked rewards, score timing, persistence and Undo. Existing saves remain compatible.
+
 ## v0.6.1 — 2026-12-27
 
 - Add direct, prefilled Edit and Remove buttons on every inventory card, including initial registration. Edit preserves the card identity, can correct its location, and updates the inventory-derived totals without changing score or Prestige. Removal is undoable.
