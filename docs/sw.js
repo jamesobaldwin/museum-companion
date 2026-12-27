@@ -1,4 +1,4 @@
-const VERSION='0.4.0';
+const VERSION='0.5.0';
 const CACHE_PREFIX='museum-tabletop-companion-';
 const CACHE=CACHE_PREFIX+'v'+VERSION;
 const versioned=name=>new URL(name+'?v='+VERSION,self.registration.scope).href;

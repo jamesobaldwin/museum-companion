@@ -119,3 +119,28 @@ exp=regionalGame();exp.archEnabled=false;exp.marketEnabled=true;exp.aiPrestige=5
 assert.equal(E.expertPlan(exp,[{category:'Roman',cost:2},{category:'market-discount',cost:2}]).category,'market-discount');
 exp.marketEnabled=false;assert.equal(E.expertPlan(exp,[{category:'market-discount',cost:2}]),null);
 console.log('Passed expansion Expert profitability, forecast affordability, marker constraints, final round, duplicate recruitment, automatic scoring and economic effects.');
+
+// Independent 24-card spending deck: four distinct cards per permutation.
+const orderGame=E.newGame({mode:'advanced',enhanced:true,arch:true,market:true,rival:0,difficulty:'standard'});
+assert.equal(orderGame.priorityDeck.length,24);assert(E.validatePriorityDeck(orderGame));
+assert.equal(new Set(E.priorityOrders.map(o=>o.join(','))).size,6);
+let priorityCounts=Array(6).fill(0),seenPriorities=new Set();
+for(let i=0;i<24;i++){
+ const pc=E.drawPriority(orderGame);assert(!seenPriorities.has(pc.id));seenPriorities.add(pc.id);priorityCounts[Math.floor(pc.id/4)]++;
+ assert.deepEqual(E.investmentOrder(orderGame),pc.order);assert(E.validatePriorityDeck(orderGame));E.discardPriority(orderGame);
+}
+assert.deepEqual(priorityCounts,[4,4,4,4,4,4]);assert.equal(orderGame.priorityDeck.length,0);assert.equal(orderGame.priorityDiscard.length,24);
+E.drawPriority(orderGame);assert.equal(orderGame.priorityDeck.length,23);assert.equal(orderGame.priorityDiscard.length,0);assert(E.validatePriorityDeck(orderGame));
+assert.equal(orderGame.deck.length,17);assert.equal(orderGame.current,null,'Priority recycle must not affect Action deck');
+orderGame.marketEnabled=false;assert(!E.investmentOrder(orderGame).includes('market'));orderGame.archEnabled=false;assert.deepEqual(E.investmentOrder(orderGame),['experts']);
+const invalid=JSON.parse(JSON.stringify(orderGame));invalid.priorityDeck[0]=invalid.priorityDeck[1];assert(!E.validatePriorityDeck(invalid));
+const unenhanced=E.newGame({mode:'normal',rival:0,difficulty:'standard'});assert.equal(unenhanced.priorityDeck,undefined);assert(E.validatePriorityDeck(unenhanced));
+assert.throws(()=>E.drawPriority(unenhanced),/Strategic rival/);
+// Priority position affects available budget; a regional Expert can count a legal
+// deployment later this turn even when the final turn has no future forecast.
+const budget=regionalGame(46,6);E.initPriorityDeck(budget);budget.finalRound='ai';budget.aiExperts=[];
+const id=budget.priorityDeck.find(x=>Math.floor(x/4)===2);budget.priorityDeck=budget.priorityDeck.filter(x=>x!==id);budget.priorityCurrent=id;budget.phase='experts';
+assert.equal(E.investmentReserve(budget),0);
+const currentPlan=E.expertPlan(budget,ida);assert.equal(currentPlan.planned,1);assert.equal(currentPlan.net,2);
+budget.phase='market';budget.finalRound=null;budget.youScore=10;budget.aiScore=10;assert.equal(E.investmentReserve(budget),6,'Reserve next expedition cost after deployment step');
+console.log('Passed 24 independent priorities, all permutations, exhaustion and recycle, inactive categories, and current-turn Expert forecast.');

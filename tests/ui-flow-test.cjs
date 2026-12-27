@@ -10,6 +10,12 @@ function rig(exhibits,discard){
  const id=state().deck.find(id=>E.actions[id].exhibit===exhibits&&(discard===undefined||E.actions[id].discard===discard));
  assert.notEqual(id,undefined);state().deck=state().deck.filter(x=>x!==id);state().deck.push(id);return id;
 }
+function rigPriority(orderIndex){
+ E.initPriorityDeck(state());
+ const id=state().priorityDeck.find(id=>Math.floor(id/4)===orderIndex);assert.notEqual(id,undefined);
+ state().priorityDeck=state().priorityDeck.filter(x=>x!==id);state().priorityDeck.push(id);return id;
+}
+function noExperts(){for(let i=0;i<3;i++){set('expertCat'+i,'None');set('expertCost'+i,'');}click('expert-plan');click('next');}
 function startRival(mode,arch,market){
  setup(mode,arch,market);assert.equal(state().phase,'explore');set('takeRegion',1);click('take');assert.equal(state().aiHand,5);assert.equal(state().youPrestige,1);click('next');assert.equal(state().phase,'player');click('next');assert.equal(state().phase,'reset');click('next');assert.equal(state().active,'ai');set('takeRegion',1);click('take');click('player-takes');
 }
@@ -86,7 +92,7 @@ click('undo');assert.doesNotMatch(ids.app.innerHTML,/Common Pool purchase 1 reco
 console.log('Passed Common Pool receipt, persistence, transfers and undo checks.');
 
 // Strategic mode is opt-in; Experts precede the market, which may exhibit even on a zero card.
-startRival('advanced',true,true);let enhanced=state();enhanced.enhanced=true;enhanced.aiPrestige=2;enhanced.aiHand=6;enhanced.regionPicks=[0,2,0,0];const zero=rig(0,0);click('next');assert.equal(state().phase,'deploy');assert.match(ids.app.innerHTML,/Saving for this placement/);
+startRival('advanced',true,true);let enhanced=state();enhanced.enhanced=true;enhanced.aiPrestige=2;enhanced.aiHand=6;enhanced.regionPicks=[0,2,0,0];const zero=rig(0,0);rigPriority(0);click('next');assert.equal(state().phase,'deploy');assert.equal(state().current,zero);assert.match(ids.app.innerHTML,/Saving for this placement/);
 for(let i=0;i<4;i++)set('inv'+i,i===2?'4, 5':'');click('investment-save');assert.match(ids.app.innerHTML,/Deploy and record payment/);
 click('deploy',{region:1,slot:'prestige'});assert.equal(state().phase,'experts');assert.equal(state().aiPrestige,2);assert.equal(state().aiHand,5);assert.equal(state().investmentCards.length,1);
 for(let i=0;i<3;i++){set('expertCat'+i,i===0?'Roman':'None');set('expertCost'+i,2);}
@@ -152,3 +158,55 @@ assert.match(ids.app.innerHTML,/Regional Expert VP: 6/);
 set('collectionVP',0);set('otherVP',0);set('yourFinal',70);click('score-final');
 assert.equal(state().finalScore.total,state().aiScore+state().aiPrestige+19+6);
 console.log('Passed named Expert UI, unchanged offers validation, purchase receipt, undo, market discount and Prestige, and final scoring.');
+
+// Every spending permutation controls the real phase order, not just the label.
+for(let order=0;order<6;order++){
+ startRival('advanced',true,true);state().enhanced=true;state().aiPrestige=0;state().investmentCards=[];
+ const action=rig(0,0),pid=rigPriority(order),beforeAction=state().deck.length,beforePriority=state().priorityDeck.length;
+ click('next');assert.equal(state().current,action);assert.equal(state().priorityCurrent,pid);
+ assert.equal(state().deck.length,beforeAction-1);assert.equal(state().priorityDeck.length,beforePriority-1);
+ assert.match(ids.app.innerHTML,/Spending priorities:/);assert.match(ids.app.innerHTML,/Action card/);
+ // Undo the joint draw and redraw the same two cards, without extra deck consumption.
+ click('undo');assert.equal(state().phase,'explore');assert.equal(state().current,null);assert.equal(state().priorityCurrent,null);
+ click('next');assert.equal(state().current,action);assert.equal(state().priorityCurrent,pid);
+ for(const phase of E.priorityOrders[order]){
+  assert.equal(state().phase,phase);assert.equal(state().current,action);assert.equal(state().priorityCurrent,pid);
+  const snapshot=JSON.parse(storage['museum-tabletop-v1']).state;assert.equal(snapshot.priorityCurrent,pid);
+  if(phase==='experts')noExperts();else click('next');
+ }
+ assert.equal(state().phase,'exhibit');assert.equal(state().deck.length,beforeAction-1);assert.equal(state().priorityDeck.length,beforePriority-1);
+ finishRival();assert.equal(state().priorityCurrent,null);assert.equal(state().priorityDiscard.length,1);assert(E.validatePriorityDeck(state()));
+}
+console.log('Passed all six priority orders, joint draw and undo, persistence, one-pass purchases and discard.');
+
+// Market first may spend from the entire available budget. The deployment then
+// uses only what remains, and the following Expert respects the savings reserve.
+startRival('advanced',true,true);state().enhanced=true;state().aiPrestige=4;state().aiHand=5;state().investmentCards=[{region:0,value:3}];
+const marketFirstAction=rig(0,0);rigPriority(4);click('next');assert.equal(state().phase,'market');
+assert.equal(E.investmentReserve(state()),0);
+selectMarket(5);assert.equal(state().phase,'deploy');assert.equal(state().aiPrestige,3);assert.equal(state().aiHand,4);assert.equal(state().marketBought,true);
+assert.match(ids.app.innerHTML,/Black Market purchase recorded/);assert.match(ids.app.innerHTML,/Saving for this placement/);assert.equal(state().current,marketFirstAction);
+click('undo');assert.equal(state().phase,'market');assert.equal(state().aiPrestige,4);assert.equal(state().aiHand,5);selectMarket(5);
+click('next');assert.equal(state().phase,'experts');assert.equal(E.investmentReserve(state()),3);
+for(let i=0;i<3;i++){set('expertCat'+i,i===0?'Roman':'None');set('expertCost'+i,i===0?2:'');}
+click('expert-plan');assert.match(ids.app.innerHTML,/No eligible affordable Expert/);click('next');
+assert.equal(state().phase,'exhibit');assert.equal(state().current,marketFirstAction);assert.equal(state().exhibited,0);
+finishRival();
+console.log('Passed market-first spending, payment, savings protection after expedition and no extra action draw.');
+
+// Old v0.4.0 saves in the middle of a rival turn retain the old order.
+startRival('advanced',true,true);state().enhanced=true;state().phase='market';state().aiPrestige=0;rig(0,0);
+vm.runInContext('render()',context);assert.equal(state().priorityLegacy,true);assert.equal(state().priorityDeck.length,24);
+assert.match(ids.app.innerHTML,/previous fixed order/);click('next');assert.equal(state().phase,'exhibit');assert.equal(state().priorityCurrent,null);
+finishRival();assert.equal(state().priorityDeck.length,24);assert.equal(state().priorityDiscard.length,0);assert.equal(state().priorityLegacy,false);
+console.log('Passed migration of an already-started rival purchase sequence without a retroactive draw.');
+
+// Recruitment before expedition applies the new discount immediately.
+startRival('advanced',true,true);state().enhanced=true;state().aiPrestige=5;state().aiHand=5;state().investmentCards=[{region:0,value:2}];
+const expertFirstAction=rig(0,0);rigPriority(2);click('next');assert.equal(state().phase,'experts');
+for(let i=0;i<3;i++){set('expertCat'+i,i===0?'arch-discount':'None');set('expertCost'+i,i===0?2:'');}
+click('expert-plan');assert.match(ids.app.innerHTML,/Recruit Expert 1: Juliana Corbula/);click('expert-buy');
+assert.equal(state().phase,'deploy');assert.equal(state().aiPrestige,5);assert.equal(E.proposeDeploy(state()).cost,3);assert.match(ids.app.innerHTML,/Expert recruited/);
+click('deploy',{region:1,slot:'prestige'});assert.equal(state().phase,'market');assert.equal(state().aiPrestige,2);assert.equal(state().current,expertFirstAction);
+click('next');finishRival();
+console.log('Passed expert-first discount applied to the same turn’s expedition.');

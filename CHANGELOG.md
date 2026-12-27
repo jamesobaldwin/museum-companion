@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.0 — 2026-12-27
+
+- Independent 24-card spending-priority deck (four copies of each of six permutations), drawn with the Action card immediately after rival Exploration in Strategic mode. Display the chosen order and allowances; filter disabled expansions.
+- Execute each purchase once in the drawn order; apply payments/Expert effects immediately, recalculate remaining resources, and protect future deployment savings after considering the expedition step.
+- Include eligible same-turn deployments in Expert forecasts when recruitment precedes deployment. Persist both decks and support undo, independent recycling, and migration of in-progress legacy turns without retroactive draws.
+- Preserve official solo and non-strategic expansion flow. Added tests for each permutation, early purchases, deck lifecycle and migration.
+
 ## v0.4.0 — 2026-12-27
 
 - Add named selection and deterministic evaluation of all eight Archaeologists and Black Market Experts in Strategic rival mode. Enter printed prices from the physical display.
