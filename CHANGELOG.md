@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.7 — 2026-12-27
+
+- Fix erroneous +1 Masterpiece Prestige for value-5 Black Market purchases, including the strategic simulation, transaction receipts and all identity-tracked hand/Common Pool exhibitions. A real market-purchase Expert reward remains intact.
+- Existing sessions are not retroactively adjusted; correct any previously credited excess Prestige using the rival tracker. Count-only entries outside market purchases cannot distinguish Black Market cards.
+
 ## v0.6.6 — 2026-12-27
 
 - Simplify evaluated Black Market decisions to “Purchase” with exact payment and a recording button, or “Skip.” Remove score, forecast and valuation breakdown from the play screen. Decision logic remains unchanged.

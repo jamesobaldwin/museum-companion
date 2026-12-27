@@ -151,7 +151,7 @@ click('expert-buy');assert.equal(state().aiExperts[0].category,'arch-europe');as
 click('undo');assert.equal(state().phase,'experts');assert.equal(state().aiExperts.length,0);click('expert-buy');
 state().aiExperts.push({category:'market-discount'},{category:'market-prestige'});
 state().aiPrestige=10;state().investmentCards=[];state().youScore=46;rig(0,0);selectMarket(5);
-assert.equal(state().marketReceipt.cost,4);assert.equal(state().marketReceipt.expertPrestige,1);assert.equal(state().aiPrestige,8);
+assert.equal(state().marketReceipt.cost,4);assert.equal(state().marketReceipt.expertPrestige,1);assert.equal(state().aiPrestige,7);assert.doesNotMatch(ids.app.innerHTML,/Prestige \(masterpiece\)/);
 assert.match(ids.app.innerHTML,/Gareth Mc Dubs/);assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.aiExperts.length,3);
 state().finished=true;state().arch[1].ai.final='vp';state().arch[1].ai.order=1;vm.runInContext('render()',context);
 assert.match(ids.app.innerHTML,/Regional Expert VP: 6/);
@@ -184,10 +184,10 @@ console.log('Passed all six priority orders, joint draw and undo, persistence, o
 startRival('advanced',true,true);state().enhanced=true;state().aiPrestige=4;state().aiHand=5;state().investmentCards=[{region:0,value:3}];
 const marketFirstAction=rig(0,0);rigPriority(4);click('next');assert.equal(state().phase,'market');
 assert.equal(E.investmentReserve(state()),0);
-selectMarket(5);assert.equal(state().phase,'deploy');assert.equal(state().aiPrestige,3);assert.equal(state().aiHand,4);assert.equal(state().marketBought,true);
+selectMarket(5);assert.equal(state().phase,'deploy');assert.equal(state().aiPrestige,2);assert.equal(state().aiHand,4);assert.equal(state().marketBought,true);
 assert.match(ids.app.innerHTML,/Black Market purchase recorded/);assert.match(ids.app.innerHTML,/Saving for this placement/);assert.equal(state().current,marketFirstAction);
 click('undo');assert.equal(state().phase,'market');assert.equal(state().aiPrestige,4);assert.equal(state().aiHand,5);selectMarket(5);
-click('next');assert.equal(state().phase,'experts');assert.equal(E.investmentReserve(state()),3);
+click('next');assert.equal(state().phase,'experts');assert.equal(E.investmentReserve(state()),2);
 for(let i=0;i<3;i++){set('expertCat'+i,i===0?'Roman':'None');set('expertCost'+i,i===0?2:'');}
 click('expert-plan');assert.match(ids.app.innerHTML,/No eligible affordable Expert/);click('next');
 assert.equal(state().phase,'exhibit');assert.equal(state().current,marketFirstAction);assert.equal(state().exhibited,0);
@@ -322,7 +322,7 @@ console.log('Passed expert-first discount applied to the same turn’s expeditio
  E.addObject(state(),'aiMuseum',{civ:'Japanese',domain:'Warfare',value:2});E.addObject(state(),'aiMuseum',{civ:'Greek',domain:'Warfare',value:2});
  candidate();click('market-plan');assert.match(ids.app.innerHTML,/role="status"><strong>Purchase<\/strong><p><strong>Payment:<\/strong> 5 Prestige/);assert.doesNotMatch(ids.app.innerHTML,/Strategic score|collection VP|expedition risk/);
  assert.equal(state().aiPrestige,6);candidate('dom:Warfare',4);assert.throws(()=>click('buy-market'),/Evaluate the changed market object first/);candidate();
- click('buy-market');assert.equal(state().phase,'deploy');assert.equal(state().aiPrestige,2);assert.equal(state().aiScore,5);assert.equal(state().aiMuseum,3);assert.equal(state().aiMarketExhibited,1);assert.match(ids.app.innerHTML,/Black Market purchase recorded/);
+ click('buy-market');assert.equal(state().phase,'deploy');assert.equal(state().aiPrestige,1);assert.equal(state().aiScore,5);assert.equal(state().aiMuseum,3);assert.equal(state().aiMarketExhibited,1);assert.match(ids.app.innerHTML,/Black Market purchase recorded/);assert.doesNotMatch(ids.app.innerHTML,/Prestige \(masterpiece\)/);
  assert.equal(JSON.parse(storage['museum-tabletop-v1']).state.marketReceipt.collectionVP,5);
  click('undo');assert.equal(state().phase,'market');assert.equal(state().aiPrestige,6);assert.equal(state().aiMuseum,2);assert.match(ids.app.innerHTML,/role="status"><strong>Purchase<\/strong>/);
  const mixed=vm.runInContext("marketPaymentText({cards:[{id:1,civ:'Mayan',domain:'Culture',value:3}],prestige:2})",context);assert.equal(mixed,'Mayan · Culture · 3 + 2 Prestige');assert.equal(vm.runInContext("marketPaymentText({cards:[],prestige:0})",context),'Free');

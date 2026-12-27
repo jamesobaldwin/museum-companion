@@ -270,3 +270,26 @@ console.log('Passed starting hand, migration, actual 18-value-plus-1 budget, pro
  const locked=E.marketEvaluation(g,offer);assert.equal(locked.buy,false);assert.equal(locked.payment,undefined);assert.match(locked.explanation,/Not affordable/);
  console.log('Passed strategic market evaluation: weak vs completing purchases, exact alternative payments, forecast preservation, reputation cliff, eligibility and protected exhibitions.');
 }
+
+// Value 5 is only a Masterpiece on a regular object, not a Black Market object.
+{
+ const bm={civ:'Roman',domain:null,value:5,market:true},regular={civ:'Roman',domain:'Architecture',value:5};
+ assert.equal(E.isMasterpiece(bm),false);assert.equal(E.isMasterpiece(regular),true);
+ function game(){
+  const g=E.newGame({mode:'advanced',enhanced:true,market:true,rival:0,difficulty:'standard'});
+  E.beginInventory(g);E.finishInventory(g);return g;
+ }
+ let g=game();g.active='ai';g.phase='exhibit';const action=g.deck.find(id=>E.actions[id].exhibit===2);g.deck=g.deck.filter(id=>id!==action);g.current=action;
+ const bmExhibit=E.addObject(g,'aiHand',bm);E.recordTrackedExhibit(g,bmExhibit.id);assert.equal(g.aiScore,5);assert.equal(g.aiPrestige,0);
+ const normalExhibit=E.addObject(g,'aiHand',regular);E.recordTrackedExhibit(g,normalExhibit.id);assert.equal(g.aiScore,10);assert.equal(g.aiPrestige,1);
+ g=game();g.active='ai';g.phase='pool';g.aiPrestige=1;E.addObject(g,'aiHand',regular);const pool=E.addObject(g,'aiPool',bm);
+ E.trackedPoolPurchase(g,'ai',pool.id);assert.equal(g.aiScore,5);assert.equal(g.aiPrestige,1);
+ E.addObject(g,'aiHand',regular);E.trackedPoolPurchase(g,'you',bm);assert.equal(g.aiScore,10);assert.equal(g.aiPrestige,0);assert.equal(g.youPrestige,1);
+ g=game();g.active='you';g.phase='player';g.youPrestige=6;const purchased=E.addObject(g,'aiPool',bm);const receipt=E.playerTrackedPurchase(g,[purchased.id],[]);
+ assert.equal(receipt.masterpieces,0);assert.equal(g.youPrestige,0);assert.equal(g.youScore,5);assert.equal(g.aiPrestige,6);
+ g=game();g.active='ai';g.phase='market';g.aiPrestige=6;
+ const offer={civ:'Roman',domain:'None',value:5,position:0};
+ assert.equal(E.marketEvaluation(g,offer).cashGain,0);
+ g.aiExperts.push({category:'market-prestige'});assert.equal(E.marketEvaluation(g,offer).cashGain,1);
+ console.log('Passed value-5 Black Market versus Masterpiece on exhibits, both rival Common Pools, human purchase, forecast and real market Expert bonus.');
+}

@@ -149,6 +149,8 @@ function transferObject(s,from,to,id){
  const a=s.inventory[from],i=a.findIndex(c=>c.id===id);if(i<0)throw Error('Card no longer in '+from+'.');
  const [c]=a.splice(i,1);if(to!=='external')s.inventory[to].push(c);syncInventory(s);return c;
 }
+// Regular value-5 objects bear the Masterpiece icon; Black Market objects do not.
+const isMasterpiece=c=>!!c&&c.value===5&&!c.market;
 const cardLabel=c=>[c.civ,c.domain,c.market?'Black Market':null,c.value].filter(x=>x!=null).join(' · ');
 function collectionSize(s,category,museum=s.inventory?.aiMuseum||[],includeExperts=true){
  const base=rivals.some(r=>r.name===category)?museum.filter(c=>c.civ===category).length:new Set(museum.filter(c=>c.domain===category).map(c=>c.civ||'market:'+c.id)).size;
@@ -184,7 +186,7 @@ function exhibitPlan(s,n=s.current==null?Math.min(2,s.aiHand):Math.max(0,actions
 function recordTrackedExhibit(s,id){
  if(s.active!=='ai'||s.phase!=='exhibit'||s.current==null)throw Error('No regular exhibition available.');
  const planned=exhibitPlan(s)[0];if(!planned||planned.id!==id)throw Error('Exhibit the recommended object.');
- const c=transferObject(s,'aiHand','aiMuseum',id);s.aiScore+=c.value;if(c.value===5)s.aiPrestige++;s.exhibited++;
+ const c=transferObject(s,'aiHand','aiMuseum',id);s.aiScore+=c.value;if(isMasterpiece(c))s.aiPrestige++;s.exhibited++;
  return c;
 }
 function discardOrder(s,cards=s.inventory?.aiHand||[]){
@@ -221,7 +223,7 @@ function trackedPoolPurchase(s,from,input){
  for(const c of choice.payment.cards)transferObject(s,'aiHand',from==='ai'?'aiPool':'external',c.id);
  const cost=choice.fee+choice.payment.prestige;s.aiPrestige-=cost;if(from==='you')s.youPrestige+=cost;
  if(from==='ai')transferObject(s,'aiPool','aiMuseum',card.id);else addObject(s,'aiMuseum',card);
- s.aiScore+=card.value;if(card.value===5)s.aiPrestige++;
+ s.aiScore+=card.value;if(isMasterpiece(card))s.aiPrestige++;
  const number=(s.poolPurchaseCount||0)+1,covered=choice.payment.cards.reduce((n,c)=>n+c.value,0);
  s.poolPurchaseCount=number;return s.lastPoolReceipt={number,from,value:card.value,card,cards:choice.payment.cards.length,paidCards:choice.payment.cards,covered,fee:choice.fee,extra:choice.payment.prestige,cost};
 }
@@ -230,7 +232,7 @@ function playerTrackedPurchase(s,ids,payments){
  if(!ids.length||new Set(ids).size!==ids.length)throw Error('Choose the purchased objects.');
  const objects=ids.map(id=>s.inventory.aiPool.find(c=>c.id===id));if(objects.some(c=>!c))throw Error('One purchased object is no longer in the rival pool.');
  const incoming=payments.map(normaliseCard);if(incoming.some(c=>c.market&&!s.marketEnabled))throw Error('Black Market is not enabled.');
- const value=objects.reduce((n,c)=>n+c.value,0),covered=incoming.reduce((n,c)=>n+c.value,0),fee=objects.length,extra=Math.max(0,value-covered),cost=fee+extra,masterpieces=objects.filter(c=>c.value===5).length;
+ const value=objects.reduce((n,c)=>n+c.value,0),covered=incoming.reduce((n,c)=>n+c.value,0),fee=objects.length,extra=Math.max(0,value-covered),cost=fee+extra,masterpieces=objects.filter(isMasterpiece).length;
  if(s.youPrestige<cost)throw Error('Not enough Prestige for the fee and purchase.');
  for(const c of objects)transferObject(s,'aiPool','external',c.id);
  for(const c of incoming)addObject(s,'aiPool',c);
@@ -570,7 +572,7 @@ function marketEvaluation(s,offer){
   tier=k=>['vp','cash'].includes(k)?'final':k==='entry'?'entry':'mid',
   projectedNetwork=f=>f.placements.filter(p=>tier(p.slot)==='final').reduce((n,p)=>n+(s.arch[p.region].you.final?7:15)+(p.slot==='vp'?4:0),0);
  const priorityRank=[r.name,r.d1,r.d2].indexOf(category),growth=members<2&&horizon>0&&priorityRank>=0?[2,1.5,1][priorityRank]:0;
- const cashGain=Number(value===5)+marketExpertReward(s),threshold=1+Math.max(0,investmentOrder(s).indexOf('market'));
+ const cashGain=marketExpertReward(s),threshold=1+Math.max(0,investmentOrder(s).indexOf('market'));
  const scored=plans.map(payment=>{
   const sim=JSON.parse(JSON.stringify(s));applyInvestment(sim,payment);addObject(sim,'aiMuseum',card);sim.aiScore+=value;sim.aiPrestige+=cashGain;
   const afterEstimate=collectionEstimate(sim),collectionVP=afterEstimate.total-baseEstimate.total,priorityVP=bonusValue(afterEstimate)-bonusValue(baseEstimate),
@@ -589,6 +591,6 @@ function marketEvaluation(s,offer){
  return {...result,...best,buy,explanation:buy?'Estimated return justifies the purchase.':best.deploymentRisk?'Preserve the expedition strategy; the market benefit does not justify the delay or lost network potential.':'Estimated return is too small for this purchase priority.'};
 }
 function validateDeck(s){let ids=[...s.deck,...s.discard,...(s.current===null?[]:[s.current])];return ids.length===s.included.length&&new Set(ids).size===ids.length&&s.included.every(x=>ids.includes(x))}
-const engine={regions,domains,civilizations,tracked,normaliseCard,validateInventory,beginInventory,draftCard,finishInventory,discardDraftCard,editInventoryCard,removeInventoryCard,addObject,transferObject,cardLabel,collectionSize,objectRank,exhibitPlan,recordTrackedExhibit,discardOrder,spendableCards,spendableTotal,reservedDeployment,purchasePlan,poolObjectPlan,ownPoolPlan,trackedPoolPurchase,playerTrackedPurchase,collectionEstimate,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,priorityOrders,priorityCards,initPriorityDeck,validatePriorityDeck,drawPriority,discardPriority,investmentOrder,investmentAhead,access,priority,rankCandidates,tokensUsed,legalDeploy,headlineChoices,currentHeadline,setHeadline,expertCostModifier,expertRecruitCost,deployPrice,archTarget,investmentPlan,investmentReserve,applyInvestment,expansionExperts,expertEnabled,expertLabel,hasExpert,expertBonus,deployedCount,expeditionForecast,futureRivalTurns,expertEvaluation,expertPlan,proposeDeploy,placeAgent,deploymentRewards,explorationPrestigeBonus,recordRivalAcquisition,archBonus,buyFromPool,marketEligibility,marketCost,rivalMarketCost,marketExpertReward,marketPenalty,marketEvaluation,validateDeck,countChange,moveObjects,playerPoolPurchase,playerBorrow};
+const engine={regions,domains,civilizations,tracked,normaliseCard,validateInventory,beginInventory,draftCard,finishInventory,discardDraftCard,editInventoryCard,removeInventoryCard,addObject,transferObject,cardLabel,isMasterpiece,collectionSize,objectRank,exhibitPlan,recordTrackedExhibit,discardOrder,spendableCards,spendableTotal,reservedDeployment,purchasePlan,poolObjectPlan,ownPoolPlan,trackedPoolPurchase,playerTrackedPurchase,collectionEstimate,rivals,actions,shuffle,makeDeck,newGame,draw,discardCurrent,priorityOrders,priorityCards,initPriorityDeck,validatePriorityDeck,drawPriority,discardPriority,investmentOrder,investmentAhead,access,priority,rankCandidates,tokensUsed,legalDeploy,headlineChoices,currentHeadline,setHeadline,expertCostModifier,expertRecruitCost,deployPrice,archTarget,investmentPlan,investmentReserve,applyInvestment,expansionExperts,expertEnabled,expertLabel,hasExpert,expertBonus,deployedCount,expeditionForecast,futureRivalTurns,expertEvaluation,expertPlan,proposeDeploy,placeAgent,deploymentRewards,explorationPrestigeBonus,recordRivalAcquisition,archBonus,buyFromPool,marketEligibility,marketCost,rivalMarketCost,marketExpertReward,marketPenalty,marketEvaluation,validateDeck,countChange,moveObjects,playerPoolPurchase,playerBorrow};
 if(typeof module!=='undefined')module.exports=engine;else root.Engine=engine;
 })(typeof globalThis!=='undefined'?globalThis:this);
